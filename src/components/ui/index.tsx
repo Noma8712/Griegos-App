@@ -149,3 +149,35 @@ export function Wordmark({ size = "lg" }: { size?: "lg" | "sm" }) {
     </span>
   );
 }
+
+/** Control − valor + con etiqueta (series, reps, segundos…). */
+export function Stepper({
+  label, valor, min, max, paso = 1, unidad, onChange,
+}: {
+  label: string;
+  valor: number;
+  min: number;
+  max: number;
+  paso?: number;
+  unidad?: string;
+  onChange: (v: number) => void;
+}) {
+  const set = (v: number) => onChange(Math.min(max, Math.max(min, v)));
+  return (
+    <div role="group" aria-label={label} className="flex items-center rounded-xl border border-line bg-surface-2">
+      <button type="button" aria-label={`Menos ${label.toLowerCase()}`} onClick={() => set(valor - paso)} disabled={valor <= min} className="size-11 text-lg text-text disabled:text-faint">
+        −
+      </button>
+      <div className="min-w-14 text-center">
+        <span className="block text-[11px] leading-none text-muted">{label}</span>
+        <span className="font-display font-bold text-text">
+          {valor}
+          {unidad && <span className="ml-0.5 text-xs font-normal">{unidad}</span>}
+        </span>
+      </div>
+      <button type="button" aria-label={`Más ${label.toLowerCase()}`} onClick={() => set(valor + paso)} disabled={valor >= max} className="size-11 text-lg text-text disabled:text-faint">
+        +
+      </button>
+    </div>
+  );
+}
