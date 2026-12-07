@@ -9,6 +9,7 @@ npm run dev
 ```
 
 Sin variables de Supabase la app corre en **modo demo** (login y perfilado sin guardar en BD).
+En Vercel ya están configuradas `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 Esquema de base de datos: `supabase/migrations/0001_init.sql` (aplicar con `supabase db push` o en el SQL editor).
 
 ## Biblioteca de ejercicios
