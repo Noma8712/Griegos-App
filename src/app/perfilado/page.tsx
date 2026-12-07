@@ -15,6 +15,8 @@ export default function Perfilado() {
   const router = useRouter();
   const [paso, setPaso] = useState(1);
   const [o, setO] = useState<Onboarding>(ONBOARDING_VACIO);
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
   const set = (p: Partial<Onboarding>) => setO((prev) => ({ ...prev, ...p }));
 
   const toggle = (lista: string[], id: string, max = Infinity) =>
@@ -34,8 +36,14 @@ export default function Perfilado() {
     if (supabaseConfigurado) {
       const sb = createClient();
       const { data } = await sb.auth.getUser();
-      if (data.user) {
-        await sb.from("perfil").upsert({
+      if (!data.user) {
+        router.push("/login");
+        return;
+      }
+      setGuardando(true);
+      setError(null);
+      {
+        const { error } = await sb.from("perfil").upsert({
           user_id: data.user.id,
           nombre: o.nombre,
           genero: o.genero,
@@ -53,6 +61,11 @@ export default function Perfilado() {
           consentimiento_datos: o.consentimiento,
           consentimiento_en: new Date().toISOString(),
         });
+        setGuardando(false);
+        if (error) {
+          setError("No pudimos guardar tu perfil. Revisa tu conexión e inténtalo de nuevo.");
+          return;
+        }
       }
     }
     router.push("/rutina");
@@ -209,14 +222,19 @@ export default function Perfilado() {
         </section>
       )}
 
-      <div className="mt-auto pt-4">
+      <div className="mt-auto flex flex-col gap-3 pt-4">
+        {error && (
+          <p role="alert" className="text-sm text-text">
+            ⚠ {error}
+          </p>
+        )}
         {paso < TOTAL ? (
           <Button disabled={!valido} onClick={() => setPaso(paso + 1)}>
             Siguiente
           </Button>
         ) : (
-          <Button disabled={!valido} onClick={terminar}>
-            {riesgo ? "Armar mi rutina manualmente" : "Generar mi rutina"}
+          <Button disabled={!valido || guardando} onClick={terminar}>
+            {guardando ? "Guardando…" : riesgo ? "Armar mi rutina manualmente" : "Generar mi rutina"}
           </Button>
         )}
       </div>

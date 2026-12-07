@@ -182,7 +182,8 @@ alter table public.preferencias_avisos   enable row level security;
 alter table public.generacion_ia         enable row level security;
 alter table public.asignacion_entrenador enable row level security;
 
-create policy "propio" on public.usuario for all using (id = auth.uid()) with check (id = auth.uid());
+-- usuario: solo lectura (el rol no lo puede cambiar el propio usuario).
+create policy "leer_propio" on public.usuario for select using (id = (select auth.uid()));
 
 do $$
 declare t text;
@@ -190,12 +191,12 @@ begin
   foreach t in array array['perfil','rutina','bloque_rutina','sesion_programada','registro','preferencias_avisos']
   loop
     execute format(
-      'create policy "propio" on public.%I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+      'create policy "propio" on public.%I for all using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', t);
   end loop;
 end $$;
 
 -- Generaciones IA: el usuario solo lee; inserta el servidor (service role).
-create policy "leer_propio" on public.generacion_ia for select using (user_id = auth.uid());
+create policy "leer_propio" on public.generacion_ia for select using (user_id = (select auth.uid()));
 
 -- Catálogos: lectura para usuarios autenticados.
 create policy "leer" on public.ejercicio            for select to authenticated using (true);
@@ -210,6 +211,8 @@ begin
   insert into public.preferencias_avisos (user_id) values (new.id);
   return new;
 end $$;
+
+revoke execute on function public.al_crear_usuario() from public, anon, authenticated;
 
 create trigger al_crear_usuario after insert on auth.users
   for each row execute function public.al_crear_usuario();

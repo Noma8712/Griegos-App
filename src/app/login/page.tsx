@@ -4,14 +4,19 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState, type FormEvent } from "react";
 import { Button, Field } from "@/components/ui";
 import { createClient, supabaseConfigurado } from "@/lib/supabase/client";
+import { mensajeAuth } from "@/lib/supabase/errores";
 
 function LoginForm() {
   const router = useRouter();
-  const nuevo = useSearchParams().get("nuevo") === "1";
+  const params = useSearchParams();
+  const nuevo = params.get("nuevo") === "1";
   const [modoRegistro, setModoRegistro] = useState(nuevo);
   const [correo, setCorreo] = useState("");
   const [clave, setClave] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    params.get("error") === "enlace" ? "El enlace venció o ya se usó. Ingresa de nuevo." : null,
+  );
+  const [aviso, setAviso] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
 
   async function enviar(e: FormEvent) {
@@ -23,21 +28,38 @@ function LoginForm() {
       return;
     }
     setCargando(true);
+    setAviso(null);
     const sb = createClient();
-    const { error } = modoRegistro
-      ? await sb.auth.signUp({ email: correo, password: clave })
-      : await sb.auth.signInWithPassword({ email: correo, password: clave });
+    if (modoRegistro) {
+      const { data, error } = await sb.auth.signUp({
+        email: correo,
+        password: clave,
+        options: { emailRedirectTo: `${location.origin}/auth/callback?next=/perfilado` },
+      });
+      setCargando(false);
+      if (error) return setError(mensajeAuth(error.message));
+      // Con confirmación de correo activa no hay sesión hasta abrir el enlace.
+      if (!data.session) return setAviso(`Te enviamos un correo a ${correo}. Abre el enlace para activar tu cuenta.`);
+      return router.push("/perfilado");
+    }
+    const { data, error } = await sb.auth.signInWithPassword({ email: correo, password: clave });
+    if (error) {
+      setCargando(false);
+      return setError(mensajeAuth(error.message));
+    }
+    // Si ya completó el perfilado, directo a la app.
+    const { data: perfil } = await sb.from("perfil").select("nivel").eq("user_id", data.user.id).maybeSingle();
     setCargando(false);
-    if (error) return setError(error.message);
-    router.push("/perfilado");
+    router.push(perfil?.nivel ? "/crear" : "/perfilado");
   }
 
   async function google() {
     if (!supabaseConfigurado) return router.push("/perfilado");
-    await createClient().auth.signInWithOAuth({
+    const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${location.origin}/perfilado` },
+      options: { redirectTo: `${location.origin}/auth/callback?next=/perfilado` },
     });
+    if (error) setError(mensajeAuth(error.message));
   }
 
   return (
@@ -82,6 +104,11 @@ function LoginForm() {
           placeholder="Mínimo 8 caracteres"
         />
         {error && <p role="alert" className="text-sm text-text">⚠ {error}</p>}
+        {aviso && (
+          <p role="status" className="rounded-xl bg-surface-3 p-4 text-sm text-text">
+            {aviso}
+          </p>
+        )}
         <Button type="submit" disabled={cargando}>
           {cargando ? "Un momento…" : modoRegistro ? "Crear cuenta" : "Entrar"}
         </Button>

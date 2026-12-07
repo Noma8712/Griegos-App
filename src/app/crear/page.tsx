@@ -7,6 +7,7 @@ import data from "@/data/ejercicios.json";
 import { advertencias, type Ejercicio } from "@/lib/catalogo";
 import type { Pilar } from "@/lib/domain";
 import { leerOnboarding } from "@/lib/onboarding";
+import { guardarRutinaNube } from "@/lib/rutina-nube";
 import type { ParqRespuestas } from "@/lib/parq";
 import {
   crearBloque,
@@ -91,9 +92,21 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
   };
   const editar = (uid: string, p: Partial<Bloque>) => cambiar(bloques.map((b) => (b.uid === uid ? { ...b, ...p } : b)));
 
-  function guardar() {
-    guardarRutina({ nombre: nombre.trim() || "Mi rutina", bloques });
-    setAviso("Rutina guardada en este dispositivo.");
+  const [guardando, setGuardando] = useState(false);
+
+  async function guardar() {
+    const rutina = { nombre: nombre.trim() || "Mi rutina", bloques };
+    guardarRutina(rutina);
+    setGuardando(true);
+    const r = await guardarRutinaNube(rutina);
+    setGuardando(false);
+    setAviso(
+      r === "guardada"
+        ? "Rutina guardada en tu cuenta."
+        : r === "sin_sesion"
+          ? "Rutina guardada en este dispositivo. Ingresa para tenerla en tu cuenta."
+          : "Se guardó en este dispositivo, pero no en tu cuenta. Revisa tu conexión e inténtalo de nuevo.",
+    );
   }
 
   const pie = (
@@ -114,8 +127,8 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
         </div>
       )}
       <div className="w-32">
-        <Button onClick={guardar} disabled={bloques.length === 0}>
-          Guardar
+        <Button onClick={guardar} disabled={bloques.length === 0 || guardando}>
+          {guardando ? "…" : "Guardar"}
         </Button>
       </div>
     </div>
