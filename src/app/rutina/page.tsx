@@ -27,7 +27,7 @@ export default function Rutina() {
           <div className="rounded-2xl border-l-[3px] border-line bg-surface p-5 text-text">
             <p className="font-semibold">Activamos el modo manual.</p>
             <p className="mt-2 text-[15px] text-text">
-              Por tus respuestas de salud no generamos rutinas automáticas. Te recomendamos consultar a un
+              Por tus respuestas de salud no generamos rutinas automáticas. En el constructor te marcamos los ejercicios que requieren precaución. Te recomendamos consultar a un
               médico o profesional del ejercicio antes de empezar.
             </p>
           </div>
