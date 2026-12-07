@@ -1,0 +1,251 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Button, ButtonLink, ProgressBar, Stepper } from "@/components/ui";
+import { PILAR_LABEL } from "@/lib/domain";
+import { duracionBloque, type Bloque, type Rutina } from "@/lib/rutina";
+import { estadoSesion, formatoReloj, type EstadoSesion } from "@/lib/sesion";
+import { guardarSesion, type Resultado } from "@/lib/sesion-nube";
+import { POR_ID, useRutina } from "@/lib/useRutina";
+
+type Fase = { nombre: "Trabajo" | "Descanso" | "Práctica"; s: number; ronda?: number; rondas?: number };
+type Temporizador = { titulo: string; fases: Fase[]; idx: number; finFase: number };
+
+function fasesDe(b: Bloque, soloDescanso: boolean): Fase[] {
+  if (b.tipo === "flujo") return [{ nombre: "Práctica", s: b.duracion_s ?? 300 }];
+  if (soloDescanso || b.tipo === "fuerza") return [{ nombre: "Descanso", s: b.descanso_s ?? 60 }];
+  const fases: Fase[] = [];
+  for (let r = 1; r <= b.series; r++) {
+    fases.push({ nombre: "Trabajo", s: b.trabajo_s ?? 30, ronda: r, rondas: b.series });
+    if (r < b.series && (b.descanso_s ?? 0) > 0) fases.push({ nombre: "Descanso", s: b.descanso_s!, ronda: r, rondas: b.series });
+  }
+  return fases;
+}
+
+function planificado(b: Bloque): string {
+  if (b.tipo === "flujo") return `${Math.round((b.duracion_s ?? 0) / 60)} min`;
+  if (b.tipo === "intervalos") return `${b.series} rondas · ${b.trabajo_s} s trabajo / ${b.descanso_s} s descanso`;
+  return `${b.series} × ${b.reps ?? "—"} · descanso ${b.descanso_s ?? 0} s`;
+}
+
+const vibrar = (p: number | number[]) => {
+  if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(p);
+};
+
+export default function Sesion() {
+  const { cargando, rutina, rutinaId } = useRutina();
+  if (cargando) return <p className="px-6 py-10 text-muted">Preparando tu sesión…</p>;
+  if (!rutina || rutina.bloques.length === 0)
+    return (
+      <main className="flex flex-1 flex-col gap-4 px-6 py-10">
+        <h1 className="font-display text-[28px] font-extrabold">Sin rutina</h1>
+        <p className="text-text">Primero arma tu sesión en el constructor.</p>
+        <ButtonLink href="/crear">Crear mi rutina</ButtonLink>
+      </main>
+    );
+  return <Checklist rutina={rutina} rutinaId={rutinaId} />;
+}
+
+function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | null }) {
+  const router = useRouter();
+  const bloques = rutina.bloques;
+  const [inicio] = useState(() => Date.now());
+  const [ahora, setAhora] = useState(inicio);
+  const [res, setRes] = useState<Record<string, Resultado>>(() =>
+    Object.fromEntries(bloques.map((b) => [b.uid, { hecho: false, reps: b.reps, carga: null }])),
+  );
+  const [timer, setTimer] = useState<Temporizador | null>(null);
+  const [cerrando, setCerrando] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  // Reloj de la sesión y del temporizador (por marca de tiempo: no se atrasa en segundo plano).
+  useEffect(() => {
+    const id = setInterval(() => {
+      const t = Date.now();
+      setAhora(t);
+      setTimer((tm) => {
+        if (!tm || t < tm.finFase) return tm;
+        const sig = tm.idx + 1;
+        if (sig >= tm.fases.length) {
+          vibrar([200, 100, 200, 100, 400]);
+          return null;
+        }
+        vibrar(300);
+        return { ...tm, idx: sig, finFase: t + tm.fases[sig].s * 1000 };
+      });
+    }, 250);
+    return () => clearInterval(id);
+  }, []);
+
+  const hechos = bloques.filter((b) => res[b.uid]?.hecho).length;
+  const activo = bloques.find((b) => !res[b.uid]?.hecho)?.uid ?? null;
+  const estado = estadoSesion(hechos, bloques.length);
+  const pilares = [...new Set(bloques.map((b) => POR_ID.get(b.ejercicio_id)?.pilar).filter(Boolean))];
+
+  const set = (uid: string, p: Partial<Resultado>) => setRes((r) => ({ ...r, [uid]: { ...r[uid], ...p } }));
+  const iniciar = (titulo: string, fases: Fase[]) =>
+    setTimer({ titulo, fases, idx: 0, finFase: ahora + fases[0].s * 1000 });
+
+  async function terminar() {
+    setGuardando(true);
+    const r = rutinaId
+      ? await guardarSesion({ rutinaId, bloques, resultados: res, estado, duracionS: (ahora - inicio) / 1000 })
+      : "sin_sesion";
+    setGuardando(false);
+    if (r === "error") return setAviso("No pudimos guardar la sesión. Revisa tu conexión e inténtalo de nuevo.");
+    router.push("/hoy");
+  }
+
+  return (
+    <>
+      <header className="sticky top-0 z-10 flex flex-col gap-3 border-b border-surface bg-black px-6 pt-5 pb-4">
+        <div className="flex items-center justify-between">
+          <Link href="/hoy" aria-label="Salir de la sesión" className="grid size-11 place-items-center rounded-xl text-xl text-text">
+            ×
+          </Link>
+          <p className="text-sm font-semibold text-muted">
+            {pilares.map((p) => PILAR_LABEL[p!]).join(" · ")}
+          </p>
+          <p className="min-w-11 text-right font-display font-bold tabular-nums text-text" aria-label="Tiempo de sesión">
+            {formatoReloj((ahora - inicio) / 1000)}
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <ProgressBar step={hechos} total={bloques.length} />
+          <span className="shrink-0 text-sm font-semibold text-text">
+            {hechos}/{bloques.length}
+          </span>
+        </div>
+      </header>
+
+      <main className="flex flex-1 flex-col gap-2 px-6 py-4">
+        <h1 className="sr-only">Sesión: {rutina.nombre}</h1>
+        {bloques.map((b) => {
+          const e = POR_ID.get(b.ejercicio_id);
+          const r = res[b.uid];
+          const esActivo = b.uid === activo;
+          return (
+            <article
+              key={b.uid}
+              aria-current={esActivo ? "step" : undefined}
+              className={`flex flex-col gap-3 rounded-[14px] p-4 ${esActivo ? "border-[1.5px] border-accent bg-surface" : "bg-surface-3"}`}
+            >
+              <div className="flex items-start gap-3">
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={r.hecho}
+                  aria-label={`${e?.nombre ?? b.ejercicio_id}: ${r.hecho ? "hecho" : "pendiente"}`}
+                  onClick={() => {
+                    set(b.uid, { hecho: !r.hecho });
+                    if (!r.hecho) vibrar(40);
+                  }}
+                  className={`grid size-11 shrink-0 place-items-center rounded-full border-2 text-lg font-bold ${
+                    r.hecho ? "border-accent bg-accent text-black" : "border-line text-transparent"
+                  }`}
+                >
+                  ✓
+                </button>
+                <div className="min-w-0 flex-1 pt-1">
+                  <h2 className={`font-semibold ${r.hecho ? "text-muted line-through" : "text-text"}`}>{e?.nombre ?? b.ejercicio_id}</h2>
+                  <p className="text-sm text-muted">{planificado(b)}</p>
+                </div>
+              </div>
+
+              {esActivo && (
+                <div className="flex flex-col gap-3 pl-14">
+                  {e?.notas && <p className="text-sm text-text">{e.notas}</p>}
+                  {b.tipo === "fuerza" && (
+                    <div className="flex flex-wrap gap-2">
+                      <Stepper label="Reps" valor={r.reps ?? 0} min={0} max={100} onChange={(v) => set(b.uid, { reps: v })} />
+                      <Stepper label="Carga" valor={r.carga ?? 0} min={0} max={500} paso={2.5} unidad="kg" onChange={(v) => set(b.uid, { carga: v || null })} />
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {b.tipo === "fuerza" && (
+                      <button type="button" onClick={() => iniciar(e?.nombre ?? "", fasesDe(b, true))} className="min-h-[44px] rounded-[20px] border border-line px-4 text-sm font-semibold text-text">
+                        ⏱ Descanso {b.descanso_s ?? 60} s
+                      </button>
+                    )}
+                    {b.tipo !== "fuerza" && (
+                      <button type="button" onClick={() => iniciar(e?.nombre ?? "", fasesDe(b, false))} className="min-h-[44px] rounded-[20px] border border-line px-4 text-sm font-semibold text-text">
+                        ▶ {b.tipo === "intervalos" ? "Iniciar intervalos" : "Iniciar temporizador"} ·{" "}
+                        {formatoReloj(duracionBloque(b) - 30)}
+                      </button>
+                    )}
+                    <button type="button" onClick={() => set(b.uid, { hecho: true })} className="min-h-[44px] rounded-[20px] border border-text px-4 text-sm font-semibold text-text">
+                      Marcar hecho
+                    </button>
+                  </div>
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </main>
+
+      <div className="sticky bottom-0 border-t border-surface bg-black px-6 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <Button onClick={() => setCerrando(true)}>Terminar sesión</Button>
+      </div>
+
+      {timer && <PanelTemporizador timer={timer} ahora={ahora} onCerrar={() => setTimer(null)} onSumar={() => setTimer({ ...timer, finFase: timer.finFase + 15000 })} />}
+
+      {cerrando && (
+        <div role="dialog" aria-modal aria-labelledby="cierre-titulo" className="fixed inset-0 z-30 flex items-end justify-center bg-black/70">
+          <div className="flex w-full max-w-[480px] flex-col gap-4 rounded-t-2xl bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <h2 id="cierre-titulo" className="font-display text-xl font-bold">
+              {TEXTO_CIERRE[estado].titulo}
+            </h2>
+            <p className="text-text">
+              {hechos} de {bloques.length} ejercicios en {formatoReloj((ahora - inicio) / 1000)}. {TEXTO_CIERRE[estado].cuerpo}
+            </p>
+            {!rutinaId && <p className="text-sm text-text">Ingresa con tu cuenta para guardar tu historial y tu racha.</p>}
+            {aviso && <p role="alert" className="text-sm text-text">⚠ {aviso}</p>}
+            <Button onClick={terminar} disabled={guardando}>
+              {guardando ? "Guardando…" : "Guardar y terminar"}
+            </Button>
+            <Button variant="secondary" onClick={() => setCerrando(false)}>
+              Seguir entrenando
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+const TEXTO_CIERRE: Record<EstadoSesion, { titulo: string; cuerpo: string }> = {
+  completa: { titulo: "Sesión completa", cuerpo: "El trabajo está hecho. Descansa como un filósofo." },
+  parcial: { titulo: "Sesión parcial", cuerpo: "Lo pendiente queda para tu próxima sesión." },
+  no_realizada: { titulo: "Sin ejercicios marcados", cuerpo: "La registraremos como no realizada." },
+};
+
+function PanelTemporizador({ timer, ahora, onCerrar, onSumar }: { timer: Temporizador; ahora: number; onCerrar: () => void; onSumar: () => void }) {
+  const fase = timer.fases[timer.idx];
+  const restante = (timer.finFase - ahora) / 1000;
+  return (
+    <div role="dialog" aria-modal aria-label={`Temporizador: ${fase.nombre}`} className="fixed inset-0 z-20 flex items-end justify-center bg-black/70">
+      <div className="flex w-full max-w-[480px] flex-col items-center gap-2 rounded-t-2xl bg-surface p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <p className="text-sm text-muted">{timer.titulo}</p>
+        <p className="font-display text-lg font-bold text-text">
+          {fase.nombre}
+          {fase.ronda ? ` · ronda ${fase.ronda} de ${fase.rondas}` : ""}
+        </p>
+        <p className="font-display text-7xl font-extrabold tabular-nums text-text" aria-live="off">
+          {formatoReloj(restante)}
+        </p>
+        <div className="mt-4 grid w-full grid-cols-2 gap-3">
+          <Button variant="secondary" onClick={onSumar}>
+            +15 s
+          </Button>
+          <Button variant="secondary" onClick={onCerrar}>
+            Saltar
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

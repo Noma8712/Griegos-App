@@ -2,12 +2,13 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { TabBar } from "@/components/TabBar";
-import { Button, Chip } from "@/components/ui";
+import { Button, Chip, Stepper } from "@/components/ui";
 import data from "@/data/ejercicios.json";
 import { advertencias, type Ejercicio } from "@/lib/catalogo";
 import type { Pilar } from "@/lib/domain";
 import { leerOnboarding } from "@/lib/onboarding";
 import { guardarRutinaNube } from "@/lib/rutina-nube";
+import { useRutina } from "@/lib/useRutina";
 import type { ParqRespuestas } from "@/lib/parq";
 import {
   crearBloque,
@@ -15,7 +16,6 @@ import {
   duracionBloque,
   duracionTotalMin,
   guardarRutina,
-  leerRutina,
   mover,
   ordenarPorSeccion,
   SECCIONES,
@@ -60,7 +60,14 @@ const useEnCliente = () =>
 export default function Crear() {
   const listo = useEnCliente();
   if (!listo) return null;
-  return <Constructor inicial={leerRutina()} parq={leerOnboarding()?.parq ?? {}} />;
+  return <ConRutina />;
+}
+
+/** Espera la rutina de la cuenta (útil en un dispositivo nuevo) antes de abrir el editor. */
+function ConRutina() {
+  const { cargando, rutina } = useRutina();
+  if (cargando) return <p className="px-6 py-10 text-muted">Cargando tu rutina…</p>;
+  return <Constructor inicial={rutina} parq={leerOnboarding()?.parq ?? {}} />;
 }
 
 function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqRespuestas }) {
@@ -348,36 +355,5 @@ function Accion({ label, onClick, disabled, children }: { label: string; onClick
     >
       {children}
     </button>
-  );
-}
-
-function Stepper({
-  label, valor, min, max, paso = 1, unidad, onChange,
-}: {
-  label: string;
-  valor: number;
-  min: number;
-  max: number;
-  paso?: number;
-  unidad?: string;
-  onChange: (v: number) => void;
-}) {
-  const set = (v: number) => onChange(Math.min(max, Math.max(min, v)));
-  return (
-    <div role="group" aria-label={label} className="flex items-center rounded-xl border border-line bg-surface-2">
-      <button type="button" aria-label={`Menos ${label.toLowerCase()}`} onClick={() => set(valor - paso)} disabled={valor <= min} className="size-11 text-lg text-text disabled:text-faint">
-        −
-      </button>
-      <div className="min-w-14 text-center">
-        <span className="block text-[11px] leading-none text-muted">{label}</span>
-        <span className="font-display font-bold text-text">
-          {valor}
-          {unidad && <span className="ml-0.5 text-xs font-normal">{unidad}</span>}
-        </span>
-      </div>
-      <button type="button" aria-label={`Más ${label.toLowerCase()}`} onClick={() => set(valor + paso)} disabled={valor >= max} className="size-11 text-lg text-text disabled:text-faint">
-        +
-      </button>
-    </div>
   );
 }

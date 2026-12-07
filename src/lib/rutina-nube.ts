@@ -62,3 +62,60 @@ export async function guardarRutinaNube(r: Rutina): Promise<ResultadoNube> {
   }
   return "guardada";
 }
+
+type FilaBloque = {
+  id: string;
+  seccion: Bloque["seccion"];
+  ejercicio_id: string;
+  series: number | null;
+  rondas: number | null;
+  reps: number | null;
+  descanso_s: number | null;
+  trabajo_s: number | null;
+  duracion_s: number | null;
+};
+
+export type RutinaNube = Rutina & { id: string };
+
+/**
+ * Última rutina del usuario con sus bloques (el uid de cada bloque es su id en BD,
+ * que el checklist usa para enlazar los registros). null si no hay sesión o rutina.
+ */
+export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["tipo"] | undefined): Promise<RutinaNube | null> {
+  if (!supabaseConfigurado) return null;
+  const sb = createClient();
+  const { data: auth } = await sb.auth.getUser();
+  if (!auth.user) return null;
+
+  const { data: rutina } = await sb
+    .from("rutina")
+    .select("id, nombre")
+    .order("creado_en", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!rutina) return null;
+
+  const { data: filas } = await sb
+    .from("bloque_rutina")
+    .select("id, seccion, ejercicio_id, series, rondas, reps, descanso_s, trabajo_s, duracion_s")
+    .eq("rutina_id", rutina.id)
+    .order("orden");
+
+  const bloques: Bloque[] = ((filas ?? []) as FilaBloque[]).flatMap((f) => {
+    const tipo = tipoDe(f.ejercicio_id);
+    if (!tipo) return [];
+    return [{
+      uid: f.id,
+      ejercicio_id: f.ejercicio_id,
+      seccion: f.seccion,
+      tipo,
+      series: (tipo === "intervalos" ? f.rondas : f.series) ?? 1,
+      reps: f.reps,
+      descanso_s: f.descanso_s,
+      trabajo_s: f.trabajo_s,
+      duracion_s: f.duracion_s,
+    }];
+  });
+  localStorage.setItem(KEY_ID, rutina.id);
+  return { id: rutina.id, nombre: rutina.nombre, bloques };
+}
