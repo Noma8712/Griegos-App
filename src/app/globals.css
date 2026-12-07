@@ -1,26 +1,50 @@
 @import "tailwindcss";
 
+/* Tokens — ver docs/design-system.md. Regla de oro: el lima solo para la acción primaria / estado activo. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #000000;
+  --surface: #292524;
+  --surface-2: #1a1816;
+  --surface-3: #141210;
+  --accent: #ceff00;
+  --accent-ink: #3f4d00;
+  --text: #ebeef5;
+  --text-muted: #a8a29e;
+  --text-faint: #78716c;
+  --border: #44403c;
+  --border-soft: #1f1c19;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
+  --color-line: var(--border);
+  --color-line-soft: var(--border-soft);
+
+  --font-epic: var(--font-castoro);
+  --font-display: var(--font-archivo);
+  --font-sans: var(--font-inter);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-inter), system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
