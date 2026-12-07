@@ -11,7 +11,12 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "portrait",
     background_color: "#000000",
     theme_color: "#000000",
-    // TODO: reemplazar por el app-icon oficial (greca + mancuerna) en 192/512 px.
-    icons: [{ src: "/favicon.ico", sizes: "any", type: "image/x-icon" }],
+    // Generados desde public/brand/griegos-logo.svg (greca + mancuerna).
+    icons: [
+      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      // Versión con margen para Android, que recorta el ícono en círculo.
+      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
   };
 }

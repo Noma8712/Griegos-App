@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { ButtonLink, Wordmark } from "@/components/ui";
 
 // 1. Intro — splash. TODO: estatua a sangre (imagen 9:16) + animación Lottie/Rive saltable, solo primera vez.
@@ -10,6 +11,7 @@ export default function Intro() {
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_70%_25%,#3a3633_0%,#000_60%)]"
       />
       <div className="relative flex flex-col items-center gap-4 pb-16 text-center">
+        <Image src="/icons/icon-192.png" alt="" width={96} height={96} priority />
         <Wordmark />
         <p className="font-epic text-xl italic text-text">
           Entrena como un guerrero.
