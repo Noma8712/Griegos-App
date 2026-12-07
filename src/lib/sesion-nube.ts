@@ -71,3 +71,18 @@ export async function cargarHistorial(): Promise<Historial | null> {
     fechasEntrenadas: (sesiones.data ?? []).map((s) => s.fecha as string),
   };
 }
+
+/**
+ * Guarda en la rutina los descansos ajustados durante la sesión.
+ * Actualiza cada bloque en su lugar (no lo borra y reinserta), así el historial
+ * de la sesión que se acaba de guardar sigue ligado a sus bloques.
+ */
+export async function actualizarDescansos(cambios: { uid: string; descanso_s: number }[]): Promise<"guardada" | "error"> {
+  const conId = cambios.filter((c) => esUuid(c.uid));
+  if (!supabaseConfigurado || conId.length === 0) return "guardada";
+  const sb = createClient();
+  const resultados = await Promise.all(
+    conId.map((c) => sb.from("bloque_rutina").update({ descanso_s: c.descanso_s }).eq("id", c.uid)),
+  );
+  return resultados.some((r) => r.error) ? "error" : "guardada";
+}

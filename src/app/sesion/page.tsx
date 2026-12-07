@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button, ButtonLink, ProgressBar, Stepper } from "@/components/ui";
 import { PILAR_LABEL } from "@/lib/domain";
-import { duracionBloque, type Bloque, type Rutina } from "@/lib/rutina";
-import { estadoSesion, formatoReloj, type EstadoSesion } from "@/lib/sesion";
-import { guardarSesion, type Resultado } from "@/lib/sesion-nube";
+import { duracionBloque, guardarRutina, type Bloque, type Rutina } from "@/lib/rutina";
+import { aplicarDescansos, cambiosDescanso, estadoSesion, formatoReloj, type Descansos, type EstadoSesion } from "@/lib/sesion";
+import { actualizarDescansos, guardarSesion, type Resultado } from "@/lib/sesion-nube";
 import { POR_ID, useRutina } from "@/lib/useRutina";
 
 type Fase = { nombre: "Trabajo" | "Descanso" | "Práctica"; s: number; ronda?: number; rondas?: number };
@@ -15,7 +15,7 @@ type Temporizador = { titulo: string; fases: Fase[]; idx: number; finFase: numbe
 
 function fasesDe(b: Bloque, soloDescanso: boolean): Fase[] {
   if (b.tipo === "flujo") return [{ nombre: "Práctica", s: b.duracion_s ?? 300 }];
-  if (soloDescanso || b.tipo === "fuerza") return [{ nombre: "Descanso", s: b.descanso_s ?? 60 }];
+  if (soloDescanso || b.tipo === "fuerza") return [{ nombre: "Descanso", s: b.descanso_s ?? 0 }];
   const fases: Fase[] = [];
   for (let r = 1; r <= b.series; r++) {
     fases.push({ nombre: "Trabajo", s: b.trabajo_s ?? 30, ronda: r, rondas: b.series });
@@ -50,7 +50,11 @@ export default function Sesion() {
 
 function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | null }) {
   const router = useRouter();
-  const bloques = rutina.bloques;
+  // Descansos ajustados en esta sesión (el usuario decide al final si los guarda en su rutina).
+  const [descansos, setDescansos] = useState<Descansos>({});
+  const [recordarDescansos, setRecordarDescansos] = useState(true);
+  const bloques = aplicarDescansos(rutina.bloques, descansos);
+  const cambios = cambiosDescanso(rutina.bloques, descansos);
   const [inicio] = useState(() => Date.now());
   const [ahora, setAhora] = useState(inicio);
   const [res, setRes] = useState<Record<string, Resultado>>(() =>
@@ -94,8 +98,20 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
     const r = rutinaId
       ? await guardarSesion({ rutinaId, bloques, resultados: res, estado, duracionS: (ahora - inicio) / 1000 })
       : "sin_sesion";
+    if (r === "error") {
+      setGuardando(false);
+      return setAviso("No pudimos guardar la sesión. Revisa tu conexión e inténtalo de nuevo.");
+    }
+    if (recordarDescansos && cambios.length) {
+      guardarRutina({ ...rutina, bloques });
+      if ((await actualizarDescansos(cambios)) === "error") {
+        setGuardando(false);
+        // La sesión ya quedó guardada: no se reintenta, solo se avisa.
+        setRecordarDescansos(false);
+        return setAviso("Tu sesión quedó guardada, pero no pudimos actualizar los descansos de tu rutina. Puedes ajustarlos en Crear.");
+      }
+    }
     setGuardando(false);
-    if (r === "error") return setAviso("No pudimos guardar la sesión. Revisa tu conexión e inténtalo de nuevo.");
     router.push("/hoy");
   }
 
@@ -158,16 +174,29 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
               {esActivo && (
                 <div className="flex flex-col gap-3 pl-14">
                   {e?.notas && <p className="text-sm text-text">{e.notas}</p>}
-                  {b.tipo === "fuerza" && (
+                  {b.tipo !== "flujo" && (
                     <div className="flex flex-wrap gap-2">
-                      <Stepper label="Reps" valor={r.reps ?? 0} min={0} max={100} onChange={(v) => set(b.uid, { reps: v })} />
-                      <Stepper label="Carga" valor={r.carga ?? 0} min={0} max={500} paso={2.5} unidad="kg" onChange={(v) => set(b.uid, { carga: v || null })} />
+                      {b.tipo === "fuerza" && (
+                        <>
+                          <Stepper label="Reps" valor={r.reps ?? 0} min={0} max={100} onChange={(v) => set(b.uid, { reps: v })} />
+                          <Stepper label="Carga" valor={r.carga ?? 0} min={0} max={500} paso={2.5} unidad="kg" onChange={(v) => set(b.uid, { carga: v || null })} />
+                        </>
+                      )}
+                      <Stepper
+                        label="Descanso"
+                        valor={b.descanso_s ?? 0}
+                        min={0}
+                        max={300}
+                        paso={b.tipo === "fuerza" ? 15 : 5}
+                        unidad="s"
+                        onChange={(v) => setDescansos((d) => ({ ...d, [b.uid]: v }))}
+                      />
                     </div>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    {b.tipo === "fuerza" && (
+                    {b.tipo === "fuerza" && (b.descanso_s ?? 0) > 0 && (
                       <button type="button" onClick={() => iniciar(e?.nombre ?? "", fasesDe(b, true))} className="min-h-[44px] rounded-[20px] border border-line px-4 text-sm font-semibold text-text">
-                        ⏱ Descanso {b.descanso_s ?? 60} s
+                        ⏱ Descanso {b.descanso_s} s
                       </button>
                     )}
                     {b.tipo !== "fuerza" && (
@@ -191,7 +220,7 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
         <Button onClick={() => setCerrando(true)}>Terminar sesión</Button>
       </div>
 
-      {timer && <PanelTemporizador timer={timer} ahora={ahora} onCerrar={() => setTimer(null)} onSumar={() => setTimer({ ...timer, finFase: timer.finFase + 15000 })} />}
+      {timer && <PanelTemporizador timer={timer} ahora={ahora} onCerrar={() => setTimer(null)} onSumar={(s) => setTimer({ ...timer, finFase: Math.max(ahora + 1000, timer.finFase + s * 1000) })} />}
 
       {cerrando && (
         <div role="dialog" aria-modal aria-labelledby="cierre-titulo" className="fixed inset-0 z-30 flex items-end justify-center bg-black/70">
@@ -202,6 +231,17 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
             <p className="text-text">
               {hechos} de {bloques.length} ejercicios en {formatoReloj((ahora - inicio) / 1000)}. {TEXTO_CIERRE[estado].cuerpo}
             </p>
+            {cambios.length > 0 && (
+              <label className="flex min-h-[44px] items-center gap-3 text-text">
+                <input
+                  type="checkbox"
+                  checked={recordarDescansos}
+                  onChange={(ev) => setRecordarDescansos(ev.target.checked)}
+                  className="size-5 shrink-0 accent-[var(--color-accent)]"
+                />
+                Usar estos descansos en mi rutina ({cambios.length} {cambios.length === 1 ? "ejercicio" : "ejercicios"})
+              </label>
+            )}
             {!rutinaId && <p className="text-sm text-text">Ingresa con tu cuenta para guardar tu historial y tu racha.</p>}
             {aviso && <p role="alert" className="text-sm text-text">⚠ {aviso}</p>}
             <Button onClick={terminar} disabled={guardando}>
@@ -223,7 +263,7 @@ const TEXTO_CIERRE: Record<EstadoSesion, { titulo: string; cuerpo: string }> = {
   no_realizada: { titulo: "Sin ejercicios marcados", cuerpo: "La registraremos como no realizada." },
 };
 
-function PanelTemporizador({ timer, ahora, onCerrar, onSumar }: { timer: Temporizador; ahora: number; onCerrar: () => void; onSumar: () => void }) {
+function PanelTemporizador({ timer, ahora, onCerrar, onSumar }: { timer: Temporizador; ahora: number; onCerrar: () => void; onSumar: (s: number) => void }) {
   const fase = timer.fases[timer.idx];
   const restante = (timer.finFase - ahora) / 1000;
   return (
@@ -237,8 +277,11 @@ function PanelTemporizador({ timer, ahora, onCerrar, onSumar }: { timer: Tempori
         <p className="font-display text-7xl font-extrabold tabular-nums text-text" aria-live="off">
           {formatoReloj(restante)}
         </p>
-        <div className="mt-4 grid w-full grid-cols-2 gap-3">
-          <Button variant="secondary" onClick={onSumar}>
+        <div className="mt-4 grid w-full grid-cols-3 gap-3">
+          <Button variant="secondary" onClick={() => onSumar(-15)} aria-label="Quitar 15 segundos">
+            −15 s
+          </Button>
+          <Button variant="secondary" onClick={() => onSumar(15)} aria-label="Sumar 15 segundos">
             +15 s
           </Button>
           <Button variant="secondary" onClick={onCerrar}>

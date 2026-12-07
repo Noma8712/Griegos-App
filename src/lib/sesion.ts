@@ -51,3 +51,18 @@ export function formatoReloj(seg: number): string {
   const m = Math.floor(s / 60);
   return `${m}:${String(s % 60).padStart(2, "0")}`;
 }
+
+/** Descansos ajustados durante la sesión: uid del bloque → segundos. */
+export type Descansos = Record<string, number>;
+
+/** Bloques con los descansos que el usuario ajustó en la sesión. */
+export function aplicarDescansos<B extends { uid: string; descanso_s: number | null }>(bloques: readonly B[], d: Descansos): B[] {
+  return bloques.map((b) => (b.uid in d ? { ...b, descanso_s: d[b.uid] } : b));
+}
+
+/** Solo los bloques cuyo descanso cambió respecto a la rutina. */
+export function cambiosDescanso(bloques: readonly { uid: string; descanso_s: number | null }[], d: Descansos) {
+  return bloques
+    .filter((b) => b.uid in d && d[b.uid] !== (b.descanso_s ?? 0))
+    .map((b) => ({ uid: b.uid, descanso_s: d[b.uid] }));
+}
