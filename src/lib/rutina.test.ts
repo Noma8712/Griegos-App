@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import data from "../data/ejercicios.json";
 import type { Ejercicio } from "./catalogo";
-import { crearBloque, duracionBloque, duracionTotalMin, mover, ordenarPorSeccion } from "./rutina";
+import { alternarSemana, crearBloque, duracionBloque, duracionTotalMin, mover, normalizarRutina, nuevoDia, ordenarPorSeccion, sesionDeHoy } from "./rutina";
 
 const cat = data as Ejercicio[];
 const e = (id: string) => cat.find((x) => x.id === id)!;
@@ -34,5 +34,42 @@ describe("duración y orden", () => {
     expect(lista.map((x) => x.uid)).toEqual([cal.uid, a.uid, b.uid]);
     expect(mover(lista, a.uid, -1)).toBe(lista); // no cruza al calentamiento
     expect(mover(lista, a.uid, 1).map((x) => x.uid)).toEqual([cal.uid, b.uid, a.uid]);
+  });
+});
+
+describe("días de la rutina", () => {
+  const conBloque = (i: number, semana: number[] = []) => ({ ...nuevoDia(i, [crearBloque(e("PIE-002"))]), semana });
+
+  it("el formato anterior (una sola sesión) pasa a un Día A", () => {
+    const b = crearBloque(e("PIE-002"));
+    const r = normalizarRutina({ nombre: "Vieja", bloques: [b] })!;
+    expect(r.dias).toHaveLength(1);
+    expect(r.dias[0].nombre).toBe("Día A");
+    expect(r.dias[0].bloques[0].uid).toBe(b.uid);
+  });
+
+  it("un día de la semana solo pertenece a un día de la rutina", () => {
+    const [a, b] = [nuevoDia(0), nuevoDia(1)];
+    let dias = alternarSemana([a, b], a.uid, 1);
+    dias = alternarSemana(dias, b.uid, 1);
+    expect(dias[0].semana).toEqual([]);
+    expect(dias[1].semana).toEqual([1]);
+    expect(alternarSemana(dias, b.uid, 1)[1].semana).toEqual([]);
+  });
+
+  it("con días asignados manda el calendario; lo demás es descanso", () => {
+    const r = { nombre: "x", dias: [conBloque(0, [1, 4]), conBloque(1, [2, 5])] };
+    expect(sesionDeHoy(r, 4, null)).toEqual({ tipo: "programada", indice: 0 }); // jueves
+    expect(sesionDeHoy(r, 2, null)).toEqual({ tipo: "programada", indice: 1 }); // martes
+    expect(sesionDeHoy(r, 3, null)).toEqual({ tipo: "descanso", siguiente: 0 }); // miércoles → jueves
+    expect(sesionDeHoy(r, 6, null)).toEqual({ tipo: "descanso", siguiente: 0 }); // sábado → lunes
+  });
+
+  it("sin días asignados rota y salta los días vacíos", () => {
+    const r = { nombre: "x", dias: [conBloque(0), nuevoDia(1), conBloque(2)] };
+    expect(sesionDeHoy(r, 1, null)).toEqual({ tipo: "rotacion", indice: 0 });
+    expect(sesionDeHoy(r, 1, 1)).toEqual({ tipo: "rotacion", indice: 2 });
+    expect(sesionDeHoy(r, 1, 3)).toEqual({ tipo: "rotacion", indice: 0 });
+    expect(sesionDeHoy({ nombre: "x", dias: [nuevoDia(0)] }, 1, null)).toEqual({ tipo: "vacia" });
   });
 });

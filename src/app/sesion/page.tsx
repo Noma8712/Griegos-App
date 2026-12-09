@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Button, ButtonLink, ProgressBar, Stepper } from "@/components/ui";
 import { PILAR_LABEL } from "@/lib/domain";
-import { duracionBloque, guardarRutina, type Bloque, type Rutina } from "@/lib/rutina";
+import { duracionBloque, guardarRutina, sesionDeHoy, type Bloque, type Rutina } from "@/lib/rutina";
 import { aplicarDescansos, cambiosDescanso, estadoSesion, formatoReloj, type Descansos, type EstadoSesion } from "@/lib/sesion";
 import { actualizarDescansos, guardarSesion, type Resultado } from "@/lib/sesion-nube";
 import { aKg, leerUnidadesLocal } from "@/lib/perfil-nube";
@@ -35,10 +35,30 @@ const vibrar = (p: number | number[]) => {
   if (typeof navigator !== "undefined" && "vibrate" in navigator) navigator.vibrate(p);
 };
 
+/** Índice (0-based) del día a entrenar: el de `?dia=N` (1-based) o el que toca hoy. */
+function indiceDia(rutina: Rutina, param: string | null): number | null {
+  const n = Number(param);
+  if (Number.isInteger(n) && n >= 1 && rutina.dias[n - 1]?.bloques.length) return n - 1;
+  const hoy = sesionDeHoy(rutina, new Date().getDay(), null);
+  if (hoy.tipo === "programada" || hoy.tipo === "rotacion") return hoy.indice;
+  if (hoy.tipo === "descanso") return hoy.siguiente;
+  return null;
+}
+
 export default function Sesion() {
+  return (
+    <Suspense>
+      <SesionDia />
+    </Suspense>
+  );
+}
+
+function SesionDia() {
+  const params = useSearchParams();
   const { cargando, rutina, rutinaId } = useRutina();
   if (cargando) return <p className="px-6 py-10 text-muted">Preparando tu sesión…</p>;
-  if (!rutina || rutina.bloques.length === 0)
+  const idx = rutina ? indiceDia(rutina, params.get("dia")) : null;
+  if (!rutina || idx === null)
     return (
       <main className="flex flex-1 flex-col gap-4 px-6 py-10">
         <h1 className="font-display text-[28px] font-extrabold">Sin rutina</h1>
@@ -46,18 +66,19 @@ export default function Sesion() {
         <ButtonLink href="/crear">Crear mi rutina</ButtonLink>
       </main>
     );
-  return <Checklist rutina={rutina} rutinaId={rutinaId} />;
+  return <Checklist key={idx} rutina={rutina} idx={idx} rutinaId={rutinaId} />;
 }
 
-function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | null }) {
+function Checklist({ rutina, idx, rutinaId }: { rutina: Rutina; idx: number; rutinaId: string | null }) {
+  const dia = rutina.dias[idx];
   const router = useRouter();
   // Descansos ajustados en esta sesión (el usuario decide al final si los guarda en su rutina).
   const [descansos, setDescansos] = useState<Descansos>({});
   // La carga se muestra en la unidad del perfil y se guarda siempre en kg.
   const [unidad] = useState(leerUnidadesLocal);
   const [recordarDescansos, setRecordarDescansos] = useState(true);
-  const bloques = aplicarDescansos(rutina.bloques, descansos);
-  const cambios = cambiosDescanso(rutina.bloques, descansos);
+  const bloques = aplicarDescansos(dia.bloques, descansos);
+  const cambios = cambiosDescanso(dia.bloques, descansos);
   const [inicio] = useState(() => Date.now());
   const [ahora, setAhora] = useState(inicio);
   const [res, setRes] = useState<Record<string, Resultado>>(() =>
@@ -101,6 +122,7 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
     const r = rutinaId
       ? await guardarSesion({
           rutinaId,
+          dia: idx + 1,
           bloques,
           // El historial guarda la carga en kg, sin importar la unidad en pantalla.
           resultados: Object.fromEntries(
@@ -115,7 +137,7 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
       return setAviso("No pudimos guardar la sesión. Revisa tu conexión e inténtalo de nuevo.");
     }
     if (recordarDescansos && cambios.length) {
-      guardarRutina({ ...rutina, bloques });
+      guardarRutina({ ...rutina, dias: rutina.dias.map((d, i) => (i === idx ? { ...d, bloques } : d)) });
       if ((await actualizarDescansos(cambios)) === "error") {
         setGuardando(false);
         // La sesión ya quedó guardada: no se reintenta, solo se avisa.
@@ -134,9 +156,10 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
           <Link href="/hoy" aria-label="Salir de la sesión" className="grid size-11 place-items-center rounded-xl text-xl text-text">
             ×
           </Link>
-          <p className="text-sm font-semibold text-muted">
-            {pilares.map((p) => PILAR_LABEL[p!]).join(" · ")}
-          </p>
+          <div className="min-w-0 px-2 text-center">
+            <p className="truncate font-display font-bold text-text">{dia.nombre}</p>
+            <p className="truncate text-xs text-muted">{pilares.map((p) => PILAR_LABEL[p!]).join(" · ")}</p>
+          </div>
           <p className="min-w-11 text-right font-display font-bold tabular-nums text-text" aria-label="Tiempo de sesión">
             {formatoReloj((ahora - inicio) / 1000)}
           </p>
@@ -150,7 +173,7 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
       </header>
 
       <main className="flex flex-1 flex-col gap-2 px-6 py-4">
-        <h1 className="sr-only">Sesión: {rutina.nombre}</h1>
+        <h1 className="sr-only">Sesión: {rutina.nombre} · {dia.nombre}</h1>
         {bloques.map((b) => {
           const e = POR_ID.get(b.ejercicio_id);
           const r = res[b.uid];

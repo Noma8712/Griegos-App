@@ -30,7 +30,27 @@ export type Bloque = {
   duracion_s: number | null;
 };
 
-export type Rutina = { nombre: string; bloques: Bloque[] };
+/**
+ * Un día (o grupo) de la rutina: «Día A», «Pierna», «Empuje»… con sus propios bloques.
+ * `semana` son los días de la semana asignados (0 = domingo … 6 = sábado); vacío = rotación.
+ */
+export type DiaRutina = { uid: string; nombre: string; semana: number[]; bloques: Bloque[] };
+
+export type Rutina = { nombre: string; dias: DiaRutina[] };
+
+/** Límite del esquema (bloque_rutina.dia entre 1 y 7). */
+export const MAX_DIAS = 7;
+
+/** Lunes primero, como se lee la semana en Colombia. */
+export const SEMANA: { id: number; corto: string; label: string }[] = [
+  { id: 1, corto: "L", label: "Lunes" },
+  { id: 2, corto: "M", label: "Martes" },
+  { id: 3, corto: "X", label: "Miércoles" },
+  { id: 4, corto: "J", label: "Jueves" },
+  { id: 5, corto: "V", label: "Viernes" },
+  { id: 6, corto: "S", label: "Sábado" },
+  { id: 0, corto: "D", label: "Domingo" },
+];
 
 const SEG_POR_REP = 4; // tempo promedio
 const TRANSICION_S = 30; // cambiar de ejercicio / preparar equipo
@@ -63,6 +83,79 @@ export function crearBloque(e: Ejercicio): Bloque {
     trabajo_s: null,
     duracion_s: null,
   };
+}
+
+export const nombreDiaDefecto = (i: number) => `Día ${"ABCDEFG"[i] ?? i + 1}`;
+
+export const nuevoDia = (i: number, bloques: Bloque[] = []): DiaRutina => ({
+  uid: nuevoUid(),
+  nombre: nombreDiaDefecto(i),
+  semana: [],
+  bloques,
+});
+
+/** Asigna un día de la semana a un día de la rutina y lo quita de los demás (un día de la semana = una sesión). */
+export function alternarSemana(dias: DiaRutina[], uid: string, diaSemana: number): DiaRutina[] {
+  const actual = dias.find((d) => d.uid === uid);
+  if (!actual) return dias;
+  const quitar = actual.semana.includes(diaSemana);
+  return dias.map((d) => {
+    if (d.uid === uid)
+      return { ...d, semana: quitar ? d.semana.filter((x) => x !== diaSemana) : [...d.semana, diaSemana].sort((a, b) => a - b) };
+    return { ...d, semana: d.semana.filter((x) => x !== diaSemana) };
+  });
+}
+
+export const todosLosBloques = (r: Rutina) => r.dias.flatMap((d) => d.bloques);
+
+/** Texto corto de los días asignados: «L · J». */
+export const resumenSemana = (semana: number[]) =>
+  SEMANA.filter((s) => semana.includes(s.id)).map((s) => s.corto).join(" · ");
+
+export type SesionDeHoy =
+  | { tipo: "programada"; indice: number }
+  | { tipo: "rotacion"; indice: number }
+  | { tipo: "descanso"; siguiente: number | null }
+  | { tipo: "vacia" };
+
+/**
+ * Qué día de la rutina toca hoy.
+ * - Si algún día tiene días de la semana asignados, manda el calendario
+ *   (y un día sin asignar es descanso).
+ * - Si no, rota: el siguiente al último entrenado (`ultimoDia`, 1-based como en BD).
+ */
+export function sesionDeHoy(r: Rutina, diaSemana: number, ultimoDia: number | null): SesionDeHoy {
+  const conBloques = r.dias.map((d, i) => ({ d, i })).filter((x) => x.d.bloques.length > 0);
+  if (conBloques.length === 0) return { tipo: "vacia" };
+  if (conBloques.some((x) => x.d.semana.length > 0)) {
+    const hoy = conBloques.find((x) => x.d.semana.includes(diaSemana));
+    if (hoy) return { tipo: "programada", indice: hoy.i };
+    for (let k = 1; k <= 7; k++) {
+      const sig = conBloques.find((x) => x.d.semana.includes((diaSemana + k) % 7));
+      if (sig) return { tipo: "descanso", siguiente: sig.i };
+    }
+    return { tipo: "descanso", siguiente: null };
+  }
+  const ultimo = ultimoDia == null ? -1 : ultimoDia - 1;
+  const sig = conBloques.find((x) => x.i > ultimo) ?? conBloques[0];
+  return { tipo: "rotacion", indice: sig.i };
+}
+
+/** Acepta el formato anterior ({ nombre, bloques }: una sola sesión) y lo pasa a días. */
+export function normalizarRutina(raw: unknown): Rutina | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as { nombre?: string; bloques?: Bloque[]; dias?: DiaRutina[] };
+  const nombre = r.nombre || "Mi rutina";
+  if (Array.isArray(r.dias)) {
+    const dias = r.dias.slice(0, MAX_DIAS).map((d, i) => ({
+      uid: d.uid || nuevoUid(),
+      nombre: d.nombre || nombreDiaDefecto(i),
+      semana: Array.isArray(d.semana) ? d.semana : [],
+      bloques: Array.isArray(d.bloques) ? d.bloques : [],
+    }));
+    return { nombre, dias: dias.length ? dias : [nuevoDia(0)] };
+  }
+  return { nombre, dias: [nuevoDia(0, Array.isArray(r.bloques) ? r.bloques : [])] };
 }
 
 export const duplicar = (b: Bloque): Bloque => ({ ...b, uid: nuevoUid() });
@@ -100,5 +193,10 @@ const KEY = "griegos.rutina";
 export const guardarRutina = (r: Rutina) => localStorage.setItem(KEY, JSON.stringify(r));
 export function leerRutina(): Rutina | null {
   const raw = localStorage.getItem(KEY);
-  return raw ? (JSON.parse(raw) as Rutina) : null;
+  if (!raw) return null;
+  try {
+    return normalizarRutina(JSON.parse(raw));
+  } catch {
+    return null;
+  }
 }

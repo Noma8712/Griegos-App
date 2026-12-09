@@ -5,6 +5,7 @@ import { Suspense, useState, type FormEvent } from "react";
 import { Button, Field } from "@/components/ui";
 import { createClient, supabaseConfigurado } from "@/lib/supabase/client";
 import { mensajeAuth } from "@/lib/supabase/errores";
+import { tieneRutinaNube } from "@/lib/rutina-nube";
 
 function LoginForm() {
   const router = useRouter();
@@ -47,10 +48,11 @@ function LoginForm() {
       setCargando(false);
       return setError(mensajeAuth(error.message));
     }
-    // Si ya completó el perfilado, directo a la app.
+    // Sin perfilado → perfilado; con rutina → Hoy; sin rutina → constructor.
     const { data: perfil } = await sb.from("perfil").select("nivel").eq("user_id", data.user.id).maybeSingle();
+    const destino = !perfil?.nivel ? "/perfilado" : (await tieneRutinaNube()) ? "/hoy" : "/crear";
     setCargando(false);
-    router.push(perfil?.nivel ? "/crear" : "/perfilado");
+    router.push(destino);
   }
 
   async function google() {

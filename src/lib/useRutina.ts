@@ -28,8 +28,9 @@ export function useRutina(): EstadoRutina {
       .then(([nube]) => {
         if (!vivo) return;
         if (nube) {
-          guardarRutina({ nombre: nube.nombre, bloques: nube.bloques });
-          setEstado({ cargando: false, rutina: nube, rutinaId: nube.id });
+          const rutina: Rutina = { nombre: nube.nombre, dias: nube.dias };
+          guardarRutina(rutina);
+          setEstado({ cargando: false, rutina, rutinaId: nube.id });
         } else setEstado({ cargando: false, rutina: local, rutinaId: null });
       })
       .catch(() => vivo && setEstado({ cargando: false, rutina: local, rutinaId: null }));
