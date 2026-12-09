@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { estadoSesion, formatoReloj, inicioSemana, racha, sesionesSemana } from "./sesion";
+import { aplicarDescansos, cambiosDescanso, estadoSesion, formatoReloj, inicioSemana, racha, sesionesSemana } from "./sesion";
 
 describe("estadoSesion", () => {
   it("completa / parcial / no realizada", () => {
@@ -38,4 +38,25 @@ describe("semana", () => {
 it("formatoReloj", () => {
   expect(formatoReloj(0)).toBe("0:00");
   expect(formatoReloj(95)).toBe("1:35");
+});
+
+describe("descansos ajustables", () => {
+  const bloques = [
+    { uid: "a", descanso_s: 90 },
+    { uid: "b", descanso_s: 60 },
+    { uid: "c", descanso_s: null },
+  ];
+  it("aplica solo los descansos ajustados", () => {
+    expect(aplicarDescansos(bloques, { a: 120 })).toEqual([
+      { uid: "a", descanso_s: 120 },
+      { uid: "b", descanso_s: 60 },
+      { uid: "c", descanso_s: null },
+    ]);
+  });
+  it("detecta cambios e ignora los que volvieron al valor original", () => {
+    expect(cambiosDescanso(bloques, { a: 120, b: 60, c: 30 })).toEqual([
+      { uid: "a", descanso_s: 120 },
+      { uid: "c", descanso_s: 30 },
+    ]);
+  });
 });
