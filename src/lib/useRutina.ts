@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import data from "@/data/ejercicios.json";
 import type { Ejercicio } from "./catalogo";
 import { leerRutina, guardarRutina, type Rutina } from "./rutina";
+import { sincronizarUnidades } from "./perfil-nube";
 import { cargarRutinaNube } from "./rutina-nube";
 
 const CATALOGO = data as Ejercicio[];
@@ -22,8 +23,9 @@ export function useRutina(): EstadoRutina {
   useEffect(() => {
     let vivo = true;
     const local = leerRutina();
-    cargarRutinaNube((id) => POR_ID.get(id)?.tipo_medicion)
-      .then((nube) => {
+    // Las unidades (kg/lb) se sincronizan a la par para que el checklist las tenga listas.
+    Promise.all([cargarRutinaNube((id) => POR_ID.get(id)?.tipo_medicion), sincronizarUnidades()])
+      .then(([nube]) => {
         if (!vivo) return;
         if (nube) {
           guardarRutina({ nombre: nube.nombre, bloques: nube.bloques });

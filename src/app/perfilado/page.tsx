@@ -1,20 +1,31 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { Button, Chip, Field, ProgressBar, Segmented } from "@/components/ui";
 import { EQUIPOS, MAX_METAS, METAS, NIVELES } from "@/lib/domain";
-import { guardarOnboarding, ONBOARDING_VACIO, type Onboarding } from "@/lib/onboarding";
+import { guardarOnboarding, leerOnboarding, ONBOARDING_VACIO, type Onboarding } from "@/lib/onboarding";
 import { PARQ_PREGUNTAS, parqCompleto, parqRiesgo } from "@/lib/parq";
 import { createClient, supabaseConfigurado } from "@/lib/supabase/client";
+import { useEnCliente } from "@/lib/useEnCliente";
 
 const TOTAL = 3;
 const num = (v: string) => (v === "" ? undefined : Number(v));
 
 export default function Perfilado() {
+  // Solo en el cliente: en modo edición arranca con los datos guardados (sessionStorage).
+  return useEnCliente() ? (
+    <Suspense fallback={null}>
+      <PerfiladoCliente />
+    </Suspense>
+  ) : null;
+}
+
+function PerfiladoCliente() {
   const router = useRouter();
+  const editando = useSearchParams().has("editar");
   const [paso, setPaso] = useState(1);
-  const [o, setO] = useState<Onboarding>(ONBOARDING_VACIO);
+  const [o, setO] = useState<Onboarding>(() => (editando && leerOnboarding()) || ONBOARDING_VACIO);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const set = (p: Partial<Onboarding>) => setO((prev) => ({ ...prev, ...p }));
@@ -68,7 +79,7 @@ export default function Perfilado() {
         }
       }
     }
-    router.push("/rutina");
+    router.push(editando ? "/perfil" : "/rutina");
   }
 
   return (
@@ -167,7 +178,7 @@ export default function Perfilado() {
             />
             <span>
               Autorizo el tratamiento de mis datos de salud, que son datos sensibles, según la Ley 1581 de 2012 y la{" "}
-              <a href="#" className="underline underline-offset-4">política de tratamiento de datos</a>. Puedo borrar mi cuenta y mis datos cuando quiera.
+              <a href="/privacidad" target="_blank" rel="noopener" className="underline underline-offset-4">política de tratamiento de datos</a>. Puedo borrar mi cuenta y mis datos cuando quiera.
             </span>
           </label>
         </section>
@@ -234,7 +245,7 @@ export default function Perfilado() {
           </Button>
         ) : (
           <Button disabled={!valido || guardando} onClick={terminar}>
-            {guardando ? "Guardando…" : riesgo ? "Armar mi rutina manualmente" : "Generar mi rutina"}
+            {guardando ? "Guardando…" : editando ? "Guardar cambios" : riesgo ? "Armar mi rutina manualmente" : "Generar mi rutina"}
           </Button>
         )}
       </div>

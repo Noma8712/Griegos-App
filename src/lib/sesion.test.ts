@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { aKg } from "./perfil-nube";
 import { aplicarDescansos, cambiosDescanso, estadoSesion, formatoReloj, inicioSemana, racha, sesionesSemana } from "./sesion";
 
 describe("estadoSesion", () => {
@@ -58,5 +59,13 @@ describe("descansos ajustables", () => {
       { uid: "a", descanso_s: 120 },
       { uid: "c", descanso_s: 30 },
     ]);
+  });
+});
+
+describe("unidades de carga", () => {
+  it("guarda en kg: libras se convierten y kilos quedan igual", () => {
+    expect(aKg(100, "lb")).toBe(45.4);
+    expect(aKg(45, "lb")).toBe(20.4);
+    expect(aKg(60, "kg")).toBe(60);
   });
 });

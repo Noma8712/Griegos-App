@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { AvisoCuentaBorrada } from "@/components/AvisoCuentaBorrada";
 import { ButtonLink, Wordmark } from "@/components/ui";
 
 // 1. Intro — splash. TODO: estatua a sangre (imagen 9:16) + animación Lottie/Rive saltable, solo primera vez.
@@ -20,6 +21,7 @@ export default function Intro() {
         </p>
       </div>
       <div className="relative flex flex-col gap-3">
+        <AvisoCuentaBorrada />
         <ButtonLink href="/login?nuevo=1">Comenzar</ButtonLink>
         <ButtonLink href="/login" variant="secondary">
           Ya tengo cuenta
