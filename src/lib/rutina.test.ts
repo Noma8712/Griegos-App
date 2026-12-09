@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import data from "../data/ejercicios.json";
 import type { Ejercicio } from "./catalogo";
 import {
+  alternarSemana,
+  sesionDeHoy,
   crearBloque,
   duracionBloque,
   duracionTotalMin,
@@ -89,5 +91,38 @@ describe("rutina por días", () => {
   it("etiqueta con nombre opcional", () => {
     expect(etiquetaDia(["Pierna", ""], 1)).toBe("Día 1 · Pierna");
     expect(etiquetaDia(["Pierna", ""], 2)).toBe("Día 2");
+  });
+});
+
+describe("calendario semanal", () => {
+  const r3 = (semana: number[]) => ({
+    nombre: "x",
+    dias: ["Pierna", "Empuje", ""],
+    semana,
+    bloques: [crearBloque(e("PIE-002"), 1), crearBloque(e("PIE-002"), 2)], // el Día 3 está vacío
+  });
+  //               D  L  M  X  J  V  S
+  const semana = [0, 1, 2, 0, 1, 2, 3];
+
+  it("asigna y quita un día de la semana; sin ninguno vuelve a rotación", () => {
+    let s = alternarSemana([], 1, 1, 2);
+    expect(s).toEqual([0, 1, 0, 0, 0, 0, 0]);
+    s = alternarSemana(s, 1, 2, 2); // el lunes pasa al Día 2
+    expect(s[1]).toBe(2);
+    expect(alternarSemana(s, 1, 2, 2)).toEqual([]);
+  });
+
+  it("manda el día de la semana; sin asignar o día vacío es descanso", () => {
+    expect(sesionDeHoy(r3(semana), 4, null)).toEqual({ tipo: "programada", dia: 1 }); // jueves
+    expect(sesionDeHoy(r3(semana), 3, null)).toEqual({ tipo: "descanso", siguiente: { dia: 1, diaSemana: 4 } });
+    expect(sesionDeHoy(r3(semana), 6, null)).toEqual({ tipo: "descanso", siguiente: { dia: 1, diaSemana: 1 } }); // sábado = Día 3 vacío
+  });
+
+  it("sin calendario rota como antes", () => {
+    expect(sesionDeHoy(r3([]), 4, 1)).toEqual({ tipo: "rotacion", dia: 2 });
+  });
+
+  it("quitar un día lo saca del calendario y corre los siguientes", () => {
+    expect(quitarDia(r3(semana), 1).semana).toEqual([0, 0, 1, 0, 0, 1, 2]);
   });
 });
