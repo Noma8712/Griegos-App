@@ -32,24 +32,14 @@ export type Bloque = {
   duracion_s: number | null;
 };
 
-/**
- * dias[i] = nombre opcional del día i+1 (p. ej. "Pierna"); su largo es el número de días.
- * semana (opcional) = qué día de la rutina toca cada día de la semana:
- * 7 valores indexados por getDay() (0 = domingo), 1–7 = día de la rutina, 0 = descanso.
- * Vacío = sin calendario: Hoy rota los días en orden.
- */
-export type Rutina = { nombre: string; dias: string[]; bloques: Bloque[]; semana?: number[] };
-
-/** Días de la semana, lunes primero; id = getDay(). */
-export const SEMANA: { id: number; corto: string; label: string }[] = [
-  { id: 1, corto: "L", label: "lunes" },
-  { id: 2, corto: "M", label: "martes" },
-  { id: 3, corto: "X", label: "miércoles" },
-  { id: 4, corto: "J", label: "jueves" },
-  { id: 5, corto: "V", label: "viernes" },
-  { id: 6, corto: "S", label: "sábado" },
-  { id: 0, corto: "D", label: "domingo" },
-];
+/** dias[i] = nombre opcional del día i+1 (p. ej. "Pierna"); su largo es el número de días. */
+export type Rutina = {
+  nombre: string;
+  dias: string[];
+  /** Días de la semana en que se entrena (ISO 1 = lunes … 7 = domingo); vacío = sin agenda. */
+  diasEntreno: number[];
+  bloques: Bloque[];
+};
 
 export const MAX_DIAS = 7;
 
@@ -129,54 +119,12 @@ export const etiquetaDia = (dias: readonly string[], dia: number) =>
  * Rutina con forma válida: rutinas antiguas (sin días) quedan todas en el Día 1,
  * y siempre hay al menos tantos días como el mayor día usado.
  */
-export function normalizarRutina(r: { nombre?: string; dias?: string[]; bloques?: Partial<Bloque>[]; semana?: number[] }): Rutina {
+export function normalizarRutina(r: { nombre?: string; dias?: string[]; diasEntreno?: number[]; bloques?: Partial<Bloque>[] }): Rutina {
   const bloques = (r.bloques ?? []).map((b) => ({ ...b, dia: b.dia && b.dia >= 1 ? Math.min(b.dia, MAX_DIAS) : 1 }) as Bloque);
   const n = Math.max(1, r.dias?.length ?? 0, ...bloques.map((b) => b.dia));
   const dias = Array.from({ length: n }, (_, i) => r.dias?.[i] ?? "");
-  return { nombre: r.nombre ?? "Mi rutina", dias, bloques, semana: normalizarSemana(r.semana, n) };
-}
-
-/** 7 valores entre 0 y `totalDias`, o [] si no hay ningún día asignado. */
-export function normalizarSemana(semana: readonly number[] | null | undefined, totalDias: number): number[] {
-  if (!semana || semana.length !== 7) return [];
-  const s = semana.map((v) => (Number.isInteger(v) && v >= 1 && v <= totalDias ? v : 0));
-  return s.some((v) => v > 0) ? s : [];
-}
-
-/** Asigna (o quita, si ya lo tenía) un día de la semana a un día de la rutina. */
-export function alternarSemana(semana: readonly number[] | undefined, diaSemana: number, dia: number, totalDias: number): number[] {
-  const s = semana?.length === 7 ? [...semana] : [0, 0, 0, 0, 0, 0, 0];
-  s[diaSemana] = s[diaSemana] === dia ? 0 : dia;
-  return normalizarSemana(s, totalDias);
-}
-
-/** Días de la semana asignados a un día de la rutina, en orden lunes→domingo. */
-export const diasSemanaDe = (semana: readonly number[] | undefined, dia: number) =>
-  SEMANA.filter((d) => semana?.[d.id] === dia);
-
-/** «L · J» */
-export const resumenSemana = (semana: readonly number[] | undefined, dia: number) =>
-  diasSemanaDe(semana, dia).map((d) => d.corto).join(" · ");
-
-export type SesionDeHoy =
-  | { tipo: "programada"; dia: number }
-  | { tipo: "rotacion"; dia: number }
-  | { tipo: "descanso"; siguiente: { dia: number; diaSemana: number } | null };
-
-/**
- * Qué toca hoy. Con calendario (semana) manda el día de la semana: un día sin
- * asignar, o asignado a un día sin ejercicios, es descanso. Sin calendario, rotación.
- */
-export function sesionDeHoy(r: Rutina, diaSemana: number, ultimoDia: number | null): SesionDeHoy {
-  const semana = normalizarSemana(r.semana, r.dias.length);
-  if (semana.length === 0) return { tipo: "rotacion", dia: siguienteDia(r.dias.length, ultimoDia) };
-  const conEjercicios = (d: number) => d > 0 && r.bloques.some((b) => b.dia === d);
-  if (conEjercicios(semana[diaSemana])) return { tipo: "programada", dia: semana[diaSemana] };
-  for (let k = 1; k <= 7; k++) {
-    const ds = (diaSemana + k) % 7;
-    if (conEjercicios(semana[ds])) return { tipo: "descanso", siguiente: { dia: semana[ds], diaSemana: ds } };
-  }
-  return { tipo: "descanso", siguiente: null };
+  const diasEntreno = [...new Set((r.diasEntreno ?? []).filter((d) => d >= 1 && d <= 7))].sort((a, b) => a - b);
+  return { nombre: r.nombre ?? "Mi rutina", dias, diasEntreno, bloques };
 }
 
 /** Quita un día y sus ejercicios; los días siguientes se corren uno hacia atrás. */
@@ -185,10 +133,6 @@ export function quitarDia(r: Rutina, dia: number): Rutina {
   return {
     ...r,
     dias: r.dias.filter((_, i) => i !== dia - 1),
-    semana: normalizarSemana(
-      r.semana?.map((v) => (v === dia ? 0 : v > dia ? v - 1 : v)),
-      r.dias.length - 1,
-    ),
     bloques: r.bloques.filter((b) => b.dia !== dia).map((b) => (b.dia > dia ? { ...b, dia: b.dia - 1 } : b)),
   };
 }

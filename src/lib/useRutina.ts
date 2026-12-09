@@ -28,7 +28,7 @@ export function useRutina(): EstadoRutina {
       .then(([nube]) => {
         if (!vivo) return;
         if (nube) {
-          guardarRutina({ nombre: nube.nombre, dias: nube.dias, semana: nube.semana, bloques: nube.bloques });
+          guardarRutina({ nombre: nube.nombre, dias: nube.dias, diasEntreno: nube.diasEntreno, bloques: nube.bloques });
           setEstado({ cargando: false, rutina: nube, rutinaId: nube.id });
         } else setEstado({ cargando: false, rutina: local, rutinaId: null });
       })

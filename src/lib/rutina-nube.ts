@@ -10,10 +10,6 @@ const KEY_ID = "griegos.rutina.id";
 
 export type ResultadoNube = "guardada" | "sin_sesion" | "error";
 
-type Err = { message?: string; code?: string } | null;
-/** La columna `rutina.semana` no existe todavía (migración 0005 sin aplicar). */
-const faltaSemana = (e: Err) => !!e && (e.code === "PGRST204" || e.code === "42703") && /semana/.test(e.message ?? "");
-
 function aFila(b: Bloque, orden: number, rutinaId: string, userId: string) {
   return {
     rutina_id: rutinaId,
@@ -40,30 +36,22 @@ export async function guardarRutinaNube(r: Rutina): Promise<ResultadoNube> {
 
   // duracion_min = la sesión más larga de la semana.
   const duracion = Math.max(0, ...r.dias.map((_, i) => duracionTotalMin(bloquesDelDia(r.bloques, i + 1))));
-  let cabecera: Record<string, unknown> = { nombre: r.nombre, dias: r.dias, semana: r.semana ?? [], duracion_min: duracion };
+  const cabecera = { nombre: r.nombre, dias: r.dias, dias_entreno: r.diasEntreno, duracion_min: duracion };
   let id = localStorage.getItem(KEY_ID);
 
-  // Si la migración 0005 (rutina.semana) aún no está aplicada, guarda sin el calendario.
-  async function conReintento<T extends { error: Err }>(q: (c: Record<string, unknown>) => PromiseLike<T>): Promise<T> {
-    const res = await q(cabecera);
-    if (!faltaSemana(res.error)) return res;
-    const { semana: _s, ...resto } = cabecera;
-    void _s;
-    cabecera = resto;
-    return q(cabecera);
-  }
-
   if (id) {
-    const { data, error } = await conReintento((c) => sb.from("rutina").update(c).eq("id", id!).select("id"));
+    const { data, error } = await sb.from("rutina").update(cabecera).eq("id", id).select("id");
     if (error) return "error";
     if (!data?.length) id = null; // ya no existe: crear de nuevo
   }
   if (!id) {
-    const { data, error } = await conReintento((c) =>
-      sb.from("rutina").insert({ ...c, user_id: user.id, autor_id: user.id, origen: "manual" }).select("id").single(),
-    );
+    const { data, error } = await sb
+      .from("rutina")
+      .insert({ ...cabecera, user_id: user.id, autor_id: user.id, origen: "manual" })
+      .select("id")
+      .single();
     if (error || !data) return "error";
-    id = (data as { id: string }).id;
+    id = data.id as string;
     localStorage.setItem(KEY_ID, id);
   }
 
@@ -102,11 +90,12 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
   const { data: auth } = await sb.auth.getUser();
   if (!auth.user) return null;
 
-  const ultima = (campos: string) =>
-    sb.from("rutina").select(campos).order("creado_en", { ascending: false }).limit(1).maybeSingle();
-  let res = await ultima("id, nombre, dias, semana");
-  if (faltaSemana(res.error)) res = await ultima("id, nombre, dias");
-  const rutina = res.data as unknown as { id: string; nombre: string; dias: string[] | null; semana?: number[] | null } | null;
+  const { data: rutina } = await sb
+    .from("rutina")
+    .select("id, nombre, dias, dias_entreno")
+    .order("creado_en", { ascending: false })
+    .limit(1)
+    .maybeSingle();
   if (!rutina) return null;
 
   const { data: filas } = await sb
@@ -133,5 +122,16 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
     }];
   });
   localStorage.setItem(KEY_ID, rutina.id);
-  return { id: rutina.id, ...normalizarRutina({ nombre: rutina.nombre, dias: rutina.dias ?? [], semana: rutina.semana ?? [], bloques }) };
+  return { id: rutina.id, ...normalizarRutina({ nombre: rutina.nombre, dias: rutina.dias ?? [], diasEntreno: rutina.dias_entreno ?? [], bloques }) };
+}
+
+/** Guarda solo los días de la semana de entreno (sin tocar los bloques ni el historial). */
+export async function guardarDiasEntrenoNube(dias: number[]): Promise<ResultadoNube> {
+  if (!supabaseConfigurado) return "sin_sesion";
+  const id = localStorage.getItem(KEY_ID);
+  const sb = createClient();
+  const { data: auth } = await sb.auth.getUser();
+  if (!auth.user || !id) return "sin_sesion";
+  const { error } = await sb.from("rutina").update({ dias_entreno: dias }).eq("id", id);
+  return error ? "error" : "guardada";
 }

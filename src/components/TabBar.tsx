@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 const TABS = [
   { href: "/hoy", label: "Hoy", d: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" },
   { href: "/calendario", label: "Calendario", d: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" },
-  { href: "/crear", label: "Crear", d: "M12 5v14M5 12h14" },
+  { href: "/crear", label: "Rutina", d: "M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12" },
   { href: "/perfil", label: "Perfil", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
 ];
 
