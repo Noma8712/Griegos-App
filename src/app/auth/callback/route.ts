@@ -10,8 +10,15 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(`${origin}${destino}`);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+    if (!error) {
+      // Quien ya completó el perfilado (p. ej. vuelve a entrar con Google) va directo a Hoy.
+      if (destino === "/perfilado" && data.user) {
+        const { data: perfil } = await supabase.from("perfil").select("nivel").eq("user_id", data.user.id).maybeSingle();
+        if (perfil?.nivel) return NextResponse.redirect(`${origin}/hoy`);
+      }
+      return NextResponse.redirect(`${origin}${destino}`);
+    }
   }
   return NextResponse.redirect(`${origin}/login?error=enlace`);
 }

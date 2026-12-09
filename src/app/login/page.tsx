@@ -50,7 +50,7 @@ function LoginForm() {
     // Si ya completó el perfilado, directo a la app.
     const { data: perfil } = await sb.from("perfil").select("nivel").eq("user_id", data.user.id).maybeSingle();
     setCargando(false);
-    router.push(perfil?.nivel ? "/crear" : "/perfilado");
+    router.push(perfil?.nivel ? "/hoy" : "/perfilado");
   }
 
   async function google() {

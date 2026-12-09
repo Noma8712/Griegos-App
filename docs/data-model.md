@@ -24,6 +24,8 @@ nivel, equipo, músculos, **etiquetas de riesgo**, nombre en inglés, estado, vi
 
 ### Rutina
 Nombre, origen (`manual` | `ia`), duración objetivo, autor. → Usuario, Bloques.
+Días de la rutina (1–7, `dias`: nombre opcional de cada uno, p. ej. «Pierna»). Cada día es una
+sesión distinta; cada bloque pertenece a un día. Hoy propone el día siguiente al último entrenado.
 
 ### Bloque de rutina (PLANIFICADO)
 Orden, ejercicio, sección (calentamiento/principal/vuelta a la calma) y valores planificados
