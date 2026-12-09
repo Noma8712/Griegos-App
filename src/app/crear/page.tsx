@@ -23,6 +23,9 @@ import {
   mover,
   ordenarPorSeccion,
   quitarDia,
+  alternarSemana,
+  normalizarSemana,
+  SEMANA,
   SECCIONES,
   type Bloque,
   type Rutina,
@@ -85,6 +88,7 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
   // Cada día es una sesión distinta; lo que se agrega va al día seleccionado.
   const [dias, setDias] = useState<string[]>(inicial?.dias ?? [""]);
   const [dia, setDia] = useState(1);
+  const [semana, setSemana] = useState<number[]>(inicial?.semana ?? []);
   const [aviso, setAviso] = useState<string | null>(null);
 
   const grupos = useMemo(() => [...new Set(CATALOGO.filter((e) => e.pilar === pilar).map((e) => e.grupo_muscular))], [pilar]);
@@ -113,6 +117,7 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
     if (delDia.length > 0 && !window.confirm(`¿Quitar ${etiqueta} y ${delDia.length === 1 ? "su ejercicio" : `sus ${delDia.length} ejercicios`}?`)) return;
     const r = quitarDia({ nombre, dias, bloques }, dia);
     setDias(r.dias);
+    setSemana(r.semana ?? []);
     setBloques(r.bloques);
     setDia(Math.min(dia, r.dias.length));
     setAviso(null);
@@ -131,7 +136,12 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
   const [guardando, setGuardando] = useState(false);
 
   async function guardar() {
-    const rutina = { nombre: nombre.trim() || "Mi rutina", dias: dias.map((d) => d.trim()), bloques };
+    const rutina = {
+      nombre: nombre.trim() || "Mi rutina",
+      dias: dias.map((d) => d.trim()),
+      semana: normalizarSemana(semana, dias.length),
+      bloques,
+    };
     guardarRutina(rutina);
     setGuardando(true);
     const r = await guardarRutinaNube(rutina);
@@ -296,6 +306,40 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
                 </button>
               )}
             </div>
+
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium text-text">¿Qué días de la semana toca el Día {dia}? (opcional)</legend>
+              <div className="grid grid-cols-7 gap-1">
+                {SEMANA.map((d) => {
+                  const asignado = semana[d.id] ?? 0;
+                  const propio = asignado === dia;
+                  const otro = asignado > 0 && !propio;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      aria-pressed={propio}
+                      aria-label={`${d.label}${otro ? `, ahora en el ${etiquetaDia(dias, asignado)}` : ""}`}
+                      onClick={() => {
+                        setSemana(alternarSemana(semana, d.id, dia, dias.length));
+                        setAviso(null);
+                      }}
+                      className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl border text-sm font-semibold ${
+                        propio ? "border-accent text-accent" : otro ? "border-line-soft text-faint" : "border-line text-text"
+                      }`}
+                    >
+                      {d.corto}
+                      {otro && <span className="text-[10px] font-normal leading-none">D{asignado}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-muted">
+                {semana.length
+                  ? "Los días sin asignar son de descanso. Hoy te mostrará la sesión que toca."
+                  : "Si no asignas días, Hoy te propone los días en orden: 1, 2, 3…"}
+              </p>
+            </fieldset>
 
             {delDia.length === 0 && (
               <p className="rounded-[14px] bg-surface-3 p-5 text-text">
