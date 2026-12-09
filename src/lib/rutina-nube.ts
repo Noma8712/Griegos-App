@@ -3,7 +3,7 @@
  * RLS garantiza que cada usuario solo escribe y lee sus filas.
  */
 import type { Bloque, Rutina } from "./rutina";
-import { duracionTotalMin } from "./rutina";
+import { bloquesDelDia, duracionTotalMin, normalizarRutina } from "./rutina";
 import { createClient, supabaseConfigurado } from "./supabase/client";
 
 const KEY_ID = "griegos.rutina.id";
@@ -14,7 +14,7 @@ function aFila(b: Bloque, orden: number, rutinaId: string, userId: string) {
   return {
     rutina_id: rutinaId,
     user_id: userId,
-    dia: 1, // una sesión por rutina por ahora
+    dia: b.dia,
     orden,
     seccion: b.seccion,
     ejercicio_id: b.ejercicio_id,
@@ -34,7 +34,9 @@ export async function guardarRutinaNube(r: Rutina): Promise<ResultadoNube> {
   const user = auth.user;
   if (!user) return "sin_sesion";
 
-  const cabecera = { nombre: r.nombre, duracion_min: duracionTotalMin(r.bloques) };
+  // duracion_min = la sesión más larga de la semana.
+  const duracion = Math.max(0, ...r.dias.map((_, i) => duracionTotalMin(bloquesDelDia(r.bloques, i + 1))));
+  const cabecera = { nombre: r.nombre, dias: r.dias, duracion_min: duracion };
   let id = localStorage.getItem(KEY_ID);
 
   if (id) {
@@ -65,6 +67,7 @@ export async function guardarRutinaNube(r: Rutina): Promise<ResultadoNube> {
 
 type FilaBloque = {
   id: string;
+  dia: number;
   seccion: Bloque["seccion"];
   ejercicio_id: string;
   series: number | null;
@@ -89,7 +92,7 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
 
   const { data: rutina } = await sb
     .from("rutina")
-    .select("id, nombre")
+    .select("id, nombre, dias")
     .order("creado_en", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -97,8 +100,9 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
 
   const { data: filas } = await sb
     .from("bloque_rutina")
-    .select("id, seccion, ejercicio_id, series, rondas, reps, descanso_s, trabajo_s, duracion_s")
+    .select("id, dia, seccion, ejercicio_id, series, rondas, reps, descanso_s, trabajo_s, duracion_s")
     .eq("rutina_id", rutina.id)
+    .order("dia")
     .order("orden");
 
   const bloques: Bloque[] = ((filas ?? []) as FilaBloque[]).flatMap((f) => {
@@ -106,6 +110,7 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
     if (!tipo) return [];
     return [{
       uid: f.id,
+      dia: f.dia,
       ejercicio_id: f.ejercicio_id,
       seccion: f.seccion,
       tipo,
@@ -117,5 +122,5 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
     }];
   });
   localStorage.setItem(KEY_ID, rutina.id);
-  return { id: rutina.id, nombre: rutina.nombre, bloques };
+  return { id: rutina.id, ...normalizarRutina({ nombre: rutina.nombre, dias: rutina.dias ?? [], bloques }) };
 }

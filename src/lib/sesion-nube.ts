@@ -9,6 +9,8 @@ const esUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
 export async function guardarSesion(args: {
   rutinaId: string;
+  /** Día de la rutina que se entrenó (1–7). */
+  dia: number;
   bloques: Bloque[];
   resultados: Record<string, Resultado>;
   estado: EstadoSesion;
@@ -25,7 +27,7 @@ export async function guardarSesion(args: {
     .insert({
       user_id: user.id,
       rutina_id: args.rutinaId,
-      dia_rutina: 1,
+      dia_rutina: args.dia,
       fecha: fechaLocal(),
       estado: args.estado,
       duracion_real_s: Math.round(args.duracionS),
@@ -52,7 +54,12 @@ export async function guardarSesion(args: {
   return errReg ? "error" : "guardada";
 }
 
-export type Historial = { nombre: string | null; fechasEntrenadas: string[] };
+export type Historial = {
+  nombre: string | null;
+  fechasEntrenadas: string[];
+  /** Día de la rutina de la última sesión hecha (para proponer el siguiente). */
+  ultimoDia: number | null;
+};
 
 /** Nombre del perfil y fechas con sesión completa o parcial (últimos 90 días). */
 export async function cargarHistorial(): Promise<Historial | null> {
@@ -64,11 +71,17 @@ export async function cargarHistorial(): Promise<Historial | null> {
   desde.setDate(desde.getDate() - 90);
   const [perfil, sesiones] = await Promise.all([
     sb.from("perfil").select("nombre").eq("user_id", auth.user.id).maybeSingle(),
-    sb.from("sesion_programada").select("fecha").in("estado", ["completa", "parcial"]).gte("fecha", fechaLocal(desde)),
+    sb
+      .from("sesion_programada")
+      .select("fecha, dia_rutina")
+      .in("estado", ["completa", "parcial"])
+      .gte("fecha", fechaLocal(desde))
+      .order("completada_en", { ascending: false, nullsFirst: false }),
   ]);
   return {
     nombre: perfil.data?.nombre ?? null,
     fechasEntrenadas: (sesiones.data ?? []).map((s) => s.fecha as string),
+    ultimoDia: (sesiones.data?.[0]?.dia_rutina as number | undefined) ?? null,
   };
 }
 

@@ -11,13 +11,18 @@ import { guardarRutinaNube } from "@/lib/rutina-nube";
 import { useRutina } from "@/lib/useRutina";
 import type { ParqRespuestas } from "@/lib/parq";
 import {
+  bloquesDelDia,
+  contarEjercicios,
   crearBloque,
   duplicar,
   duracionBloque,
   duracionTotalMin,
+  etiquetaDia,
   guardarRutina,
+  MAX_DIAS,
   mover,
   ordenarPorSeccion,
+  quitarDia,
   SECCIONES,
   type Bloque,
   type Rutina,
@@ -77,6 +82,9 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
   const [grupo, setGrupo] = useState<string | null>(null);
   const [nombre, setNombre] = useState(inicial?.nombre ?? "Mi rutina");
   const [bloques, setBloques] = useState<Bloque[]>(inicial?.bloques ?? []);
+  // Cada día es una sesión distinta; lo que se agrega va al día seleccionado.
+  const [dias, setDias] = useState<string[]>(inicial?.dias ?? [""]);
+  const [dia, setDia] = useState(1);
   const [aviso, setAviso] = useState<string | null>(null);
 
   const grupos = useMemo(() => [...new Set(CATALOGO.filter((e) => e.pilar === pilar).map((e) => e.grupo_muscular))], [pilar]);
@@ -90,8 +98,29 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
     );
   }, [pilar, grupo, busqueda]);
 
-  const agregados = new Set(bloques.map((b) => b.ejercicio_id));
-  const minutos = duracionTotalMin(bloques);
+  const delDia = bloquesDelDia(bloques, dia);
+  const agregados = new Set(delDia.map((b) => b.ejercicio_id));
+  const minutos = duracionTotalMin(delDia);
+  const etiqueta = etiquetaDia(dias, dia);
+
+  function agregarDia() {
+    if (dias.length >= MAX_DIAS) return;
+    setDias([...dias, ""]);
+    setDia(dias.length + 1);
+    setAviso(null);
+  }
+  function eliminarDia() {
+    if (delDia.length > 0 && !window.confirm(`¿Quitar ${etiqueta} y ${delDia.length === 1 ? "su ejercicio" : `sus ${delDia.length} ejercicios`}?`)) return;
+    const r = quitarDia({ nombre, dias, bloques }, dia);
+    setDias(r.dias);
+    setBloques(r.bloques);
+    setDia(Math.min(dia, r.dias.length));
+    setAviso(null);
+  }
+  const renombrarDia = (v: string) => {
+    setDias(dias.map((d, i) => (i === dia - 1 ? v : d)));
+    setAviso(null);
+  };
 
   const cambiar = (nuevos: Bloque[]) => {
     setBloques(ordenarPorSeccion(nuevos));
@@ -102,7 +131,7 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
   const [guardando, setGuardando] = useState(false);
 
   async function guardar() {
-    const rutina = { nombre: nombre.trim() || "Mi rutina", bloques };
+    const rutina = { nombre: nombre.trim() || "Mi rutina", dias: dias.map((d) => d.trim()), bloques };
     guardarRutina(rutina);
     setGuardando(true);
     const r = await guardarRutinaNube(rutina);
@@ -124,12 +153,12 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
           onClick={() => setVista("rutina")}
           className="min-h-[52px] flex-1 rounded-[14px] border border-line px-3 text-left"
         >
-          <span className="block font-display font-bold text-text">Mi rutina · {bloques.length} ejercicios</span>
+          <span className="block font-display font-bold text-text">{etiqueta} · {contarEjercicios(delDia.length)}</span>
           <span className="text-xs text-muted">≈ {minutos} min · Ver y editar</span>
         </button>
       ) : (
         <div className="flex-1">
-          <span className="block font-display font-bold text-text">{bloques.length} ejercicios</span>
+          <span className="block font-display font-bold text-text">{etiqueta} · {contarEjercicios(delDia.length)}</span>
           <span className="text-xs text-muted">≈ {minutos} min estimados</span>
         </div>
       )}
@@ -147,6 +176,8 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
         {vista === "biblioteca" ? (
           <>
             <h1 className="font-display text-[28px] font-extrabold">Crear rutina</h1>
+
+            <BarraDias dias={dias} dia={dia} bloques={bloques} onElegir={setDia} onAgregar={agregarDia} />
 
             <div role="tablist" aria-label="Pilar" className="grid grid-cols-3 border-b border-surface">
               {PILARES.map((p) => {
@@ -213,9 +244,13 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
                     <button
                       type="button"
                       onClick={() =>
-                        cambiar(dentro ? bloques.filter((b) => b.ejercicio_id !== e.id) : [...bloques, crearBloque(e)])
+                        cambiar(
+                          dentro
+                            ? bloques.filter((b) => !(b.ejercicio_id === e.id && b.dia === dia))
+                            : [...bloques, crearBloque(e, dia)],
+                        )
                       }
-                      aria-label={`${dentro ? "Quitar" : "Agregar"} ${e.nombre}`}
+                      aria-label={`${dentro ? "Quitar" : "Agregar"} ${e.nombre} ${dentro ? "de" : "a"}l ${etiqueta}`}
                       className="grid size-11 shrink-0 place-items-center rounded-xl border border-line text-xl text-text"
                     >
                       {dentro ? "−" : "+"}
@@ -241,12 +276,35 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
               />
             </div>
 
-            {bloques.length === 0 && (
-              <p className="rounded-[14px] bg-surface-3 p-5 text-text">Aún no has agregado ejercicios. Vuelve a la biblioteca y toca «+».</p>
+            <BarraDias dias={dias} dia={dia} bloques={bloques} onElegir={setDia} onAgregar={agregarDia} />
+
+            <div className="flex items-end gap-2">
+              <div className="flex flex-1 flex-col gap-2">
+                <label htmlFor="nombre-dia" className="text-sm font-medium text-text">Nombre del Día {dia} (opcional)</label>
+                <input
+                  id="nombre-dia"
+                  value={dias[dia - 1] ?? ""}
+                  onChange={(e) => renombrarDia(e.target.value)}
+                  placeholder="Pierna, Empuje, Cardio…"
+                  maxLength={30}
+                  className="min-h-[48px] rounded-xl border border-line bg-surface-2 px-4 text-base text-text placeholder:text-faint focus:border-[1.5px] focus:border-accent focus:outline-none"
+                />
+              </div>
+              {dias.length > 1 && (
+                <button type="button" onClick={eliminarDia} className="min-h-[48px] rounded-xl border border-line px-3 text-sm font-semibold text-text">
+                  Quitar día
+                </button>
+              )}
+            </div>
+
+            {delDia.length === 0 && (
+              <p className="rounded-[14px] bg-surface-3 p-5 text-text">
+                El {etiqueta} aún no tiene ejercicios. Vuelve a la biblioteca y toca «+».
+              </p>
             )}
 
             {SECCIONES.map((s) => {
-              const lista = bloques.filter((b) => b.seccion === s.id);
+              const lista = delDia.filter((b) => b.seccion === s.id);
               if (lista.length === 0) return null;
               return (
                 <section key={s.id} className="flex flex-col gap-2">
@@ -263,6 +321,7 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
                       parq={parq}
                       primero={i === 0}
                       ultimo={i === lista.length - 1}
+                      dias={dias}
                       onEditar={(p) => editar(b.uid, p)}
                       onMover={(d) => cambiar(mover(bloques, b.uid, d))}
                       onDuplicar={() => cambiar([...bloques, duplicar(b)])}
@@ -283,10 +342,11 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
 }
 
 function BloqueEditor({
-  b, parq, primero, ultimo, onEditar, onMover, onDuplicar, onQuitar,
+  b, parq, dias, primero, ultimo, onEditar, onMover, onDuplicar, onQuitar,
 }: {
   b: Bloque;
   parq: ParqRespuestas;
+  dias: string[];
   primero: boolean;
   ultimo: boolean;
   onEditar: (p: Partial<Bloque>) => void;
@@ -335,6 +395,22 @@ function BloqueEditor({
         <Accion label={`Bajar ${nombre}`} onClick={() => onMover(1)} disabled={ultimo}>↓</Accion>
         <Accion label={`Duplicar ${nombre}`} onClick={onDuplicar}>⧉</Accion>
         <span className="flex-1" />
+        {dias.length > 1 && (
+          <label className="flex items-center">
+            <span className="sr-only">Mover {nombre} a otro día</span>
+            <select
+              value={b.dia}
+              onChange={(ev) => onEditar({ dia: Number(ev.target.value) })}
+              className="min-h-[44px] max-w-[9rem] rounded-xl border border-line bg-surface-2 px-2 text-sm font-semibold text-text"
+            >
+              {dias.map((_, i) => (
+                <option key={i} value={i + 1}>
+                  {i + 1 === b.dia ? "Mover a…" : etiquetaDia(dias, i + 1)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button type="button" onClick={onQuitar} className="min-h-[44px] px-3 text-sm font-semibold text-muted">
           Quitar
         </button>
@@ -355,5 +431,50 @@ function Accion({ label, onClick, disabled, children }: { label: string; onClick
     >
       {children}
     </button>
+  );
+}
+
+/** Fila de días de la rutina: cada uno es una sesión distinta. */
+function BarraDias({
+  dias, dia, bloques, onElegir, onAgregar,
+}: {
+  dias: string[];
+  dia: number;
+  bloques: Bloque[];
+  onElegir: (d: number) => void;
+  onAgregar: () => void;
+}) {
+  return (
+    <div className="-mx-6 flex gap-2 overflow-x-auto px-6 pb-1" role="tablist" aria-label="Días de la rutina">
+      {dias.map((nombre, i) => {
+        const d = i + 1;
+        const activo = d === dia;
+        const n = bloquesDelDia(bloques, d).length;
+        return (
+          <button
+            key={d}
+            type="button"
+            role="tab"
+            aria-selected={activo}
+            onClick={() => onElegir(d)}
+            className={`flex min-h-[52px] shrink-0 flex-col items-start justify-center rounded-xl px-4 text-left ${
+              activo ? "bg-accent text-black" : "border border-line bg-surface-2 text-text"
+            }`}
+          >
+            <span className="text-sm font-bold">Día {d}</span>
+            <span className="max-w-[7rem] truncate text-xs">{nombre.trim() || contarEjercicios(n)}</span>
+          </button>
+        );
+      })}
+      {dias.length < MAX_DIAS && (
+        <button
+          type="button"
+          onClick={onAgregar}
+          className="min-h-[52px] shrink-0 rounded-xl border border-dashed border-line px-4 text-sm font-semibold text-text"
+        >
+          + Día
+        </button>
+      )}
+    </div>
   );
 }

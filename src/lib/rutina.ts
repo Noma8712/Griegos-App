@@ -15,6 +15,8 @@ export const SECCIONES: { id: Seccion; label: string }[] = [
 
 export type Bloque = {
   uid: string;
+  /** Día de la rutina al que pertenece (1–7): cada día es una sesión distinta. */
+  dia: number;
   ejercicio_id: string;
   seccion: Seccion;
   tipo: TipoMedicion;
@@ -30,7 +32,10 @@ export type Bloque = {
   duracion_s: number | null;
 };
 
-export type Rutina = { nombre: string; bloques: Bloque[] };
+/** dias[i] = nombre opcional del día i+1 (p. ej. "Pierna"); su largo es el número de días. */
+export type Rutina = { nombre: string; dias: string[]; bloques: Bloque[] };
+
+export const MAX_DIAS = 7;
 
 const SEG_POR_REP = 4; // tempo promedio
 const TRANSICION_S = 30; // cambiar de ejercicio / preparar equipo
@@ -45,8 +50,8 @@ export function seccionDe(e: Ejercicio): Seccion {
 }
 
 /** Valores planificados por defecto, tomados de los rangos de la biblioteca. */
-export function crearBloque(e: Ejercicio): Bloque {
-  const base = { uid: nuevoUid(), ejercicio_id: e.id, seccion: seccionDe(e), tipo: e.tipo_medicion };
+export function crearBloque(e: Ejercicio, dia = 1): Bloque {
+  const base = { uid: nuevoUid(), dia, ejercicio_id: e.id, seccion: seccionDe(e), tipo: e.tipo_medicion };
   if (e.tipo_medicion === "flujo") {
     return { ...base, series: 1, reps: null, descanso_s: null, trabajo_s: null, duracion_s: e.duracion_min_s ?? 300 };
   }
@@ -83,22 +88,63 @@ export const duracionTotalMin = (bloques: Bloque[]) =>
 export function mover(bloques: Bloque[], uid: string, dir: -1 | 1): Bloque[] {
   const i = bloques.findIndex((b) => b.uid === uid);
   if (i < 0) return bloques;
-  const seccion = bloques[i].seccion;
+  const { seccion, dia } = bloques[i];
   let j = i + dir;
-  while (j >= 0 && j < bloques.length && bloques[j].seccion !== seccion) j += dir;
+  while (j >= 0 && j < bloques.length && (bloques[j].seccion !== seccion || bloques[j].dia !== dia)) j += dir;
   if (j < 0 || j >= bloques.length) return bloques;
   const copia = [...bloques];
   [copia[i], copia[j]] = [copia[j], copia[i]];
   return copia;
 }
 
-/** Ordena por sección conservando el orden interno. */
-export const ordenarPorSeccion = (bloques: Bloque[]) =>
-  SECCIONES.flatMap((s) => bloques.filter((b) => b.seccion === s.id));
+/** Ordena por día y luego por sección, conservando el orden interno. */
+export const ordenarPorSeccion = (bloques: Bloque[]) => {
+  const dias = [...new Set(bloques.map((b) => b.dia))].sort((a, b) => a - b);
+  return dias.flatMap((d) => SECCIONES.flatMap((s) => bloques.filter((b) => b.dia === d && b.seccion === s.id)));
+};
+
+export const bloquesDelDia = (bloques: readonly Bloque[], dia: number) => bloques.filter((b) => b.dia === dia);
+
+/** "Día 2 · Pierna" o "Día 2" si no tiene nombre. */
+export const etiquetaDia = (dias: readonly string[], dia: number) =>
+  `Día ${dia}${dias[dia - 1]?.trim() ? ` · ${dias[dia - 1].trim()}` : ""}`;
+
+/**
+ * Rutina con forma válida: rutinas antiguas (sin días) quedan todas en el Día 1,
+ * y siempre hay al menos tantos días como el mayor día usado.
+ */
+export function normalizarRutina(r: { nombre?: string; dias?: string[]; bloques?: Partial<Bloque>[] }): Rutina {
+  const bloques = (r.bloques ?? []).map((b) => ({ ...b, dia: b.dia && b.dia >= 1 ? Math.min(b.dia, MAX_DIAS) : 1 }) as Bloque);
+  const n = Math.max(1, r.dias?.length ?? 0, ...bloques.map((b) => b.dia));
+  const dias = Array.from({ length: n }, (_, i) => r.dias?.[i] ?? "");
+  return { nombre: r.nombre ?? "Mi rutina", dias, bloques };
+}
+
+/** Quita un día y sus ejercicios; los días siguientes se corren uno hacia atrás. */
+export function quitarDia(r: Rutina, dia: number): Rutina {
+  if (r.dias.length <= 1) return r;
+  return {
+    ...r,
+    dias: r.dias.filter((_, i) => i !== dia - 1),
+    bloques: r.bloques.filter((b) => b.dia !== dia).map((b) => (b.dia > dia ? { ...b, dia: b.dia - 1 } : b)),
+  };
+}
+
+/** Siguiente día de la rotación según el último entrenado (1 si no hay historial). */
+export const siguienteDia = (totalDias: number, ultimoDia: number | null) =>
+  ultimoDia && ultimoDia >= 1 && totalDias > 0 ? (ultimoDia % totalDias) + 1 : 1;
+
+const KEY_ULTIMO_DIA = "griegos.ultimoDia";
+/** Último día entrenado en este dispositivo (respaldo si no hay cuenta). */
+export const leerUltimoDia = () => Number(localStorage.getItem(KEY_ULTIMO_DIA)) || null;
+export const guardarUltimoDia = (d: number) => localStorage.setItem(KEY_ULTIMO_DIA, String(d));
 
 const KEY = "griegos.rutina";
 export const guardarRutina = (r: Rutina) => localStorage.setItem(KEY, JSON.stringify(r));
 export function leerRutina(): Rutina | null {
   const raw = localStorage.getItem(KEY);
-  return raw ? (JSON.parse(raw) as Rutina) : null;
+  return raw ? normalizarRutina(JSON.parse(raw)) : null;
 }
+
+/** "1 ejercicio" / "3 ejercicios". */
+export const contarEjercicios = (n: number) => `${n} ${n === 1 ? "ejercicio" : "ejercicios"}`;

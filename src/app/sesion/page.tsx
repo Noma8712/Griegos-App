@@ -1,11 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
 import { Button, ButtonLink, ProgressBar, Stepper } from "@/components/ui";
 import { PILAR_LABEL } from "@/lib/domain";
-import { duracionBloque, guardarRutina, type Bloque, type Rutina } from "@/lib/rutina";
+import {
+  bloquesDelDia,
+  duracionBloque,
+  etiquetaDia,
+  guardarRutina,
+  guardarUltimoDia,
+  leerUltimoDia,
+  siguienteDia,
+  type Bloque,
+  type Rutina,
+} from "@/lib/rutina";
 import { aplicarDescansos, cambiosDescanso, estadoSesion, formatoReloj, type Descansos, type EstadoSesion } from "@/lib/sesion";
 import { actualizarDescansos, guardarSesion, type Resultado } from "@/lib/sesion-nube";
 import { aKg, leerUnidadesLocal } from "@/lib/perfil-nube";
@@ -36,6 +46,15 @@ const vibrar = (p: number | number[]) => {
 };
 
 export default function Sesion() {
+  return (
+    <Suspense fallback={null}>
+      <SesionDelDia />
+    </Suspense>
+  );
+}
+
+function SesionDelDia() {
+  const pedido = Number(useSearchParams().get("dia"));
   const { cargando, rutina, rutinaId } = useRutina();
   if (cargando) return <p className="px-6 py-10 text-muted">Preparando tu sesión…</p>;
   if (!rutina || rutina.bloques.length === 0)
@@ -46,18 +65,31 @@ export default function Sesion() {
         <ButtonLink href="/crear">Crear mi rutina</ButtonLink>
       </main>
     );
-  return <Checklist rutina={rutina} rutinaId={rutinaId} />;
+  // Día pedido desde Hoy (?dia=N); si no viene, el siguiente de la rotación.
+  const total = rutina.dias.length;
+  const dia = pedido >= 1 && pedido <= total ? pedido : siguienteDia(total, leerUltimoDia());
+  if (bloquesDelDia(rutina.bloques, dia).length === 0)
+    return (
+      <main className="flex flex-1 flex-col gap-4 px-6 py-10">
+        <h1 className="font-display text-[28px] font-extrabold">{etiquetaDia(rutina.dias, dia)}</h1>
+        <p className="text-text">Este día aún no tiene ejercicios.</p>
+        <ButtonLink href="/crear">Agregar ejercicios</ButtonLink>
+        <ButtonLink href="/hoy" variant="secondary">Volver a Hoy</ButtonLink>
+      </main>
+    );
+  return <Checklist key={dia} rutina={rutina} rutinaId={rutinaId} dia={dia} />;
 }
 
-function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | null }) {
+function Checklist({ rutina, rutinaId, dia }: { rutina: Rutina; rutinaId: string | null; dia: number }) {
   const router = useRouter();
   // Descansos ajustados en esta sesión (el usuario decide al final si los guarda en su rutina).
   const [descansos, setDescansos] = useState<Descansos>({});
   // La carga se muestra en la unidad del perfil y se guarda siempre en kg.
   const [unidad] = useState(leerUnidadesLocal);
   const [recordarDescansos, setRecordarDescansos] = useState(true);
-  const bloques = aplicarDescansos(rutina.bloques, descansos);
-  const cambios = cambiosDescanso(rutina.bloques, descansos);
+  const delDia = bloquesDelDia(rutina.bloques, dia);
+  const bloques = aplicarDescansos(delDia, descansos);
+  const cambios = cambiosDescanso(delDia, descansos);
   const [inicio] = useState(() => Date.now());
   const [ahora, setAhora] = useState(inicio);
   const [res, setRes] = useState<Record<string, Resultado>>(() =>
@@ -101,6 +133,7 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
     const r = rutinaId
       ? await guardarSesion({
           rutinaId,
+          dia,
           bloques,
           // El historial guarda la carga en kg, sin importar la unidad en pantalla.
           resultados: Object.fromEntries(
@@ -115,7 +148,7 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
       return setAviso("No pudimos guardar la sesión. Revisa tu conexión e inténtalo de nuevo.");
     }
     if (recordarDescansos && cambios.length) {
-      guardarRutina({ ...rutina, bloques });
+      guardarRutina({ ...rutina, bloques: aplicarDescansos(rutina.bloques, descansos) });
       if ((await actualizarDescansos(cambios)) === "error") {
         setGuardando(false);
         // La sesión ya quedó guardada: no se reintenta, solo se avisa.
@@ -123,6 +156,8 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
         return setAviso("Tu sesión quedó guardada, pero no pudimos actualizar los descansos de tu rutina. Puedes ajustarlos en Crear.");
       }
     }
+    // La rotación avanza solo si de verdad se entrenó.
+    if (estado !== "no_realizada") guardarUltimoDia(dia);
     setGuardando(false);
     router.push("/hoy");
   }
@@ -150,7 +185,7 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
       </header>
 
       <main className="flex flex-1 flex-col gap-2 px-6 py-4">
-        <h1 className="sr-only">Sesión: {rutina.nombre}</h1>
+        <h1 className="font-display text-xl font-bold">{etiquetaDia(rutina.dias, dia)}</h1>
         {bloques.map((b) => {
           const e = POR_ID.get(b.ejercicio_id);
           const r = res[b.uid];

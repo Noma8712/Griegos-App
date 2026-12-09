@@ -29,7 +29,7 @@ export type Perfil = { email: string | null; fila: PerfilFila | null };
 
 const KEY_UNIDADES = "griegos.unidades";
 /** Claves locales que pertenecen a la cuenta (se limpian al salir o borrar). */
-const CLAVES_LOCALES = ["griegos.rutina", "griegos.rutina.id", KEY_UNIDADES];
+const CLAVES_LOCALES = ["griegos.rutina", "griegos.rutina.id", "griegos.ultimoDia", KEY_UNIDADES];
 
 export const leerUnidadesLocal = (): Unidad => (localStorage.getItem(KEY_UNIDADES) === "lb" ? "lb" : "kg");
 const guardarUnidadesLocal = (u: Unidad) => localStorage.setItem(KEY_UNIDADES, u);

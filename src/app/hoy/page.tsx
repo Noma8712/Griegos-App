@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { TabBar } from "@/components/TabBar";
 import { ButtonLink } from "@/components/ui";
 import { PILAR_LABEL, type Pilar } from "@/lib/domain";
-import { duracionBloque, duracionTotalMin, type Bloque } from "@/lib/rutina";
+import Link from "next/link";
+import { bloquesDelDia, contarEjercicios, duracionBloque, duracionTotalMin, etiquetaDia, leerUltimoDia, siguienteDia, type Bloque } from "@/lib/rutina";
 import { fechaLocal, racha, sesionesSemana } from "@/lib/sesion";
 import { cargarHistorial, type Historial } from "@/lib/sesion-nube";
 import { useEnCliente } from "@/lib/useEnCliente";
@@ -43,7 +44,11 @@ function HoyCliente() {
   const fechas = hist?.fechasEntrenadas ?? [];
   const yaEntreno = fechas.includes(fechaLocal());
   const bloques = rutina?.bloques ?? [];
-  const pilar = pilarDominante(bloques);
+  const dias = rutina?.dias ?? [""];
+  // Toca el día siguiente al último entrenado (en la cuenta o, sin cuenta, en este dispositivo).
+  const sugerido = siguienteDia(dias.length, hist?.ultimoDia ?? leerUltimoDia());
+  const hoyBloques = bloquesDelDia(bloques, sugerido);
+  const pilar = pilarDominante(hoyBloques);
 
   return (
     <>
@@ -72,14 +77,50 @@ function HoyCliente() {
                 Sesión de hoy{pilar ? ` · ${PILAR_LABEL[pilar]}` : ""}
               </p>
               <div>
-                <h2 className="font-display text-2xl font-extrabold">{rutina.nombre}</h2>
+                <h2 className="font-display text-2xl font-extrabold">{etiquetaDia(dias, sugerido)}</h2>
                 <p className="text-text">
-                  ≈ {duracionTotalMin(bloques)} min · {bloques.length} ejercicios
+                  {hoyBloques.length > 0
+                    ? `≈ ${duracionTotalMin(hoyBloques)} min · ${contarEjercicios(hoyBloques.length)}`
+                    : "Este día aún no tiene ejercicios."}
                 </p>
               </div>
-              {yaEntreno && <p className="text-sm text-text">✓ Hoy ya entrenaste. Puedes repetir si quieres.</p>}
-              <ButtonLink href="/sesion">{yaEntreno ? "Entrenar otra vez" : "Empezar sesión"}</ButtonLink>
+              {yaEntreno && <p className="text-sm text-text">✓ Hoy ya entrenaste. Este es tu próximo día.</p>}
+              {hoyBloques.length > 0 ? (
+                <ButtonLink href={`/sesion?dia=${sugerido}`}>{yaEntreno ? "Adelantar sesión" : "Empezar sesión"}</ButtonLink>
+              ) : (
+                <ButtonLink href="/crear">Agregar ejercicios</ButtonLink>
+              )}
             </div>
+          </section>
+        )}
+
+        {rutina && dias.length > 1 && (
+          <section aria-labelledby="mis-dias" className="flex flex-col gap-2">
+            <h2 id="mis-dias" className="text-xs font-semibold tracking-[0.12em] text-text uppercase">Tu rutina · {rutina.nombre}</h2>
+            <ul className="flex flex-col gap-2">
+              {dias.map((_, i) => {
+                const d = i + 1;
+                const lista = bloquesDelDia(bloques, d);
+                return (
+                  <li key={d}>
+                    <Link
+                      href={lista.length ? `/sesion?dia=${d}` : "/crear"}
+                      className={`flex min-h-[60px] items-center justify-between gap-3 rounded-2xl px-4 py-3 ${
+                        d === sugerido ? "border-[1.5px] border-accent bg-surface-3" : "bg-surface-3"
+                      }`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block font-semibold text-text">{etiquetaDia(dias, d)}</span>
+                        <span className="block text-sm text-text">
+                          {lista.length ? `${contarEjercicios(lista.length)} · ≈ ${duracionTotalMin(lista)} min` : "Sin ejercicios"}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-sm font-semibold text-accent">{d === sugerido ? "Te toca" : ""}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           </section>
         )}
 
