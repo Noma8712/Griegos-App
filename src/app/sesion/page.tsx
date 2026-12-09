@@ -8,6 +8,7 @@ import { PILAR_LABEL } from "@/lib/domain";
 import { duracionBloque, guardarRutina, type Bloque, type Rutina } from "@/lib/rutina";
 import { aplicarDescansos, cambiosDescanso, estadoSesion, formatoReloj, type Descansos, type EstadoSesion } from "@/lib/sesion";
 import { actualizarDescansos, guardarSesion, type Resultado } from "@/lib/sesion-nube";
+import { aKg, leerUnidadesLocal } from "@/lib/perfil-nube";
 import { POR_ID, useRutina } from "@/lib/useRutina";
 
 type Fase = { nombre: "Trabajo" | "Descanso" | "Práctica"; s: number; ronda?: number; rondas?: number };
@@ -52,6 +53,8 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
   const router = useRouter();
   // Descansos ajustados en esta sesión (el usuario decide al final si los guarda en su rutina).
   const [descansos, setDescansos] = useState<Descansos>({});
+  // La carga se muestra en la unidad del perfil y se guarda siempre en kg.
+  const [unidad] = useState(leerUnidadesLocal);
   const [recordarDescansos, setRecordarDescansos] = useState(true);
   const bloques = aplicarDescansos(rutina.bloques, descansos);
   const cambios = cambiosDescanso(rutina.bloques, descansos);
@@ -96,7 +99,16 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
   async function terminar() {
     setGuardando(true);
     const r = rutinaId
-      ? await guardarSesion({ rutinaId, bloques, resultados: res, estado, duracionS: (ahora - inicio) / 1000 })
+      ? await guardarSesion({
+          rutinaId,
+          bloques,
+          // El historial guarda la carga en kg, sin importar la unidad en pantalla.
+          resultados: Object.fromEntries(
+            Object.entries(res).map(([uid, x]) => [uid, { ...x, carga: x.carga == null ? null : aKg(x.carga, unidad) }]),
+          ),
+          estado,
+          duracionS: (ahora - inicio) / 1000,
+        })
       : "sin_sesion";
     if (r === "error") {
       setGuardando(false);
@@ -179,7 +191,7 @@ function Checklist({ rutina, rutinaId }: { rutina: Rutina; rutinaId: string | nu
                       {b.tipo === "fuerza" && (
                         <>
                           <Stepper label="Reps" valor={r.reps ?? 0} min={0} max={100} onChange={(v) => set(b.uid, { reps: v })} />
-                          <Stepper label="Carga" valor={r.carga ?? 0} min={0} max={500} paso={2.5} unidad="kg" onChange={(v) => set(b.uid, { carga: v || null })} />
+                          <Stepper label="Carga" valor={r.carga ?? 0} min={0} max={unidad === "lb" ? 1100 : 500} paso={unidad === "lb" ? 5 : 2.5} unidad={unidad} onChange={(v) => set(b.uid, { carga: v || null })} />
                         </>
                       )}
                       <Stepper
