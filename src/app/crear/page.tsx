@@ -1,10 +1,13 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { TabBar } from "@/components/TabBar";
 import { Button, Chip, Stepper } from "@/components/ui";
 import data from "@/data/ejercicios.json";
 import { advertencias, type Ejercicio } from "@/lib/catalogo";
+import { resumenDias } from "@/lib/agenda";
 import type { Pilar } from "@/lib/domain";
 import { leerOnboarding } from "@/lib/onboarding";
 import { guardarRutinaNube } from "@/lib/rutina-nube";
@@ -76,7 +79,9 @@ function ConRutina() {
 }
 
 function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqRespuestas }) {
-  const [vista, setVista] = useState<"biblioteca" | "rutina">("biblioteca");
+  const router = useRouter();
+  // Con rutina guardada se abre "Mi rutina"; sin rutina, la biblioteca para empezar a agregar.
+  const [vista, setVista] = useState<"biblioteca" | "rutina">(inicial?.bloques.length ? "rutina" : "biblioteca");
   const [pilar, setPilar] = useState<Pilar>("fuerza");
   const [busqueda, setBusqueda] = useState("");
   const [grupo, setGrupo] = useState<string | null>(null);
@@ -98,6 +103,10 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
     );
   }, [pilar, grupo, busqueda]);
 
+  // ¿Hay cambios sin guardar respecto a la rutina con la que se abrió?
+  const sinGuardar =
+    JSON.stringify({ nombre, dias, bloques }) !==
+    JSON.stringify({ nombre: inicial?.nombre ?? "Mi rutina", dias: inicial?.dias ?? [""], bloques: inicial?.bloques ?? [] });
   const delDia = bloquesDelDia(bloques, dia);
   const agregados = new Set(delDia.map((b) => b.ejercicio_id));
   const minutos = duracionTotalMin(delDia);
@@ -111,7 +120,7 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
   }
   function eliminarDia() {
     if (delDia.length > 0 && !window.confirm(`¿Quitar ${etiqueta} y ${delDia.length === 1 ? "su ejercicio" : `sus ${delDia.length} ejercicios`}?`)) return;
-    const r = quitarDia({ nombre, dias, bloques }, dia);
+    const r = quitarDia({ nombre, dias, diasEntreno: [], bloques }, dia);
     setDias(r.dias);
     setBloques(r.bloques);
     setDia(Math.min(dia, r.dias.length));
@@ -131,11 +140,13 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
   const [guardando, setGuardando] = useState(false);
 
   async function guardar() {
-    const rutina = { nombre: nombre.trim() || "Mi rutina", dias: dias.map((d) => d.trim()), bloques };
+    const rutina = { nombre: nombre.trim() || "Mi rutina", dias: dias.map((d) => d.trim()), diasEntreno: inicial?.diasEntreno ?? [], bloques };
     guardarRutina(rutina);
     setGuardando(true);
     const r = await guardarRutinaNube(rutina);
     setGuardando(false);
+    // Primera vez: elegir qué días de la semana entrena.
+    if (r !== "error" && rutina.diasEntreno.length === 0) return router.push("/agenda?primera=1");
     setAviso(
       r === "guardada"
         ? "Rutina guardada en tu cuenta."
@@ -175,7 +186,12 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
       <main className="flex flex-1 flex-col gap-5 px-6 pt-8 pb-4">
         {vista === "biblioteca" ? (
           <>
-            <h1 className="font-display text-[28px] font-extrabold">Crear rutina</h1>
+            {bloques.length > 0 ? (
+              <button type="button" onClick={() => setVista("rutina")} className="min-h-[44px] self-start text-sm font-semibold text-text">
+                ← Mi rutina
+              </button>
+            ) : null}
+            <h1 className="font-display text-[28px] font-extrabold">{bloques.length > 0 ? "Agregar ejercicios" : "Crear rutina"}</h1>
 
             <BarraDias dias={dias} dia={dia} bloques={bloques} onElegir={setDia} onAgregar={agregarDia} />
 
@@ -263,9 +279,7 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
           </>
         ) : (
           <>
-            <button type="button" onClick={() => setVista("biblioteca")} className="min-h-[44px] self-start text-sm font-semibold text-text">
-              ← Agregar ejercicios
-            </button>
+            <h1 className="font-display text-[28px] font-extrabold">Mi rutina</h1>
             <div className="flex flex-col gap-2">
               <label htmlFor="nombre" className="text-sm font-medium text-text">Nombre de la rutina</label>
               <input
@@ -275,6 +289,21 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
                 className="min-h-[52px] rounded-xl border border-line bg-surface-2 px-4 font-display text-lg font-bold text-text focus:border-[1.5px] focus:border-accent focus:outline-none"
               />
             </div>
+
+            {inicial && (
+              <Link
+                href="/agenda"
+                onClick={(ev) => {
+                  if (sinGuardar && !window.confirm("Tienes cambios sin guardar en tu rutina. ¿Salir sin guardarlos?")) ev.preventDefault();
+                }}
+                className="flex min-h-[52px] items-center justify-between rounded-[14px] bg-surface-3 px-4">
+                <span className="text-text">
+                  <span className="font-semibold">Entrenas: </span>
+                  {inicial.diasEntreno.length ? resumenDias(inicial.diasEntreno) : "sin días elegidos"}
+                </span>
+                <span className="text-sm font-semibold text-accent">Cambiar</span>
+              </Link>
+            )}
 
             <BarraDias dias={dias} dia={dia} bloques={bloques} onElegir={setDia} onAgregar={agregarDia} />
 
@@ -296,6 +325,14 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
                 </button>
               )}
             </div>
+
+            <button
+              type="button"
+              onClick={() => setVista("biblioteca")}
+              className="min-h-[52px] rounded-[14px] border border-dashed border-line px-4 font-display font-bold text-text"
+            >
+              + Agregar ejercicios al {etiqueta}
+            </button>
 
             {delDia.length === 0 && (
               <p className="rounded-[14px] bg-surface-3 p-5 text-text">

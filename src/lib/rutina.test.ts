@@ -74,7 +74,7 @@ describe("rutina por días", () => {
   });
 
   it("quitar un día borra sus ejercicios y corre los siguientes", () => {
-    const r = quitarDia({ nombre: "R", dias: ["A", "B", "C"], bloques: [b("a", 1), b("b", 2), b("c", 3)] }, 2);
+    const r = quitarDia({ nombre: "R", dias: ["A", "B", "C"], diasEntreno: [], bloques: [b("a", 1), b("b", 2), b("c", 3)] }, 2);
     expect(r.dias).toEqual(["A", "C"]);
     expect(r.bloques.map((x) => `${x.uid}${x.dia}`)).toEqual(["a1", "c2"]);
   });

@@ -1,7 +1,7 @@
-# Griegos: mapa del flujo (para validar)
+# Griegos: mapa del flujo
 
-Cómo se mueve una persona por la app, de principio a fin. Las **decisiones** marcadas con 🔶 son
-las que necesito que confirmes; cada una trae mi recomendación.
+Cómo se mueve una persona por la app, de principio a fin. Las **decisiones** marcadas con ✅
+quedaron confirmadas (9 de diciembre de 2026).
 
 ---
 
@@ -44,7 +44,7 @@ flowchart TD
      conectemos la IA (último paso), aquí aparecerá la rutina generada, ya editable.
    - ✅ Corrige un error actual: sin riesgo, la pantalla quedaba sin botón para seguir.
 5. **Constructor**: arma los días (Día 1, Día 2…) y sus ejercicios → Guardar.
-6. 🔶 **Elegir días de entrenamiento** (nuevo): «¿Qué días entrenas?» L · M · Mi · J · V · S · D.
+6. ✅ **Elegir días de entrenamiento** (nuevo): «¿Qué días entrenas?» L · M · Mi · J · V · S · D.
    Viene marcado según los días por semana que pusiste en el perfilado.
 7. **Permiso de notificaciones** (priming): «No dependas de la motivación…» → Activar / Ahora no.
 8. **Hoy**.
@@ -62,7 +62,7 @@ flowchart TD
 
 ## Recorrido 3: se salta un día
 
-🔶 **Qué pasa con la sesión que no hizo.** Recomiendo que **no se pierda**: el Día 2 sigue
+✅ **Qué pasa con la sesión que no hizo.** Recomiendo que **no se pierda**: el Día 2 sigue
 siendo el siguiente hasta que lo haga (la rotación no avanza sola). En el calendario las sesiones
 futuras se recorren.
 - Al día siguiente, si tiene avisos activos: «Ayer no entrenaste. Hoy toca Día 2: 35 min».
@@ -80,7 +80,7 @@ futuras se recorren.
 
 ## Recorrido 5: cambiar la rutina
 
-🔶 **Qué abre la pestaña «Crear».** Hoy abre la biblioteca de ejercicios, y eso confunde cuando
+✅ **Qué abre la pestaña «Crear».** Hoy abre la biblioteca de ejercicios, y eso confunde cuando
 ya tienes rutina. Recomiendo:
 - Sin rutina: abre la biblioteca (como ahora).
 - Con rutina: abre **Mi rutina** (días y ejercicios) y desde ahí «+ Agregar ejercicios».

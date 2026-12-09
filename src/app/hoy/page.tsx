@@ -5,6 +5,7 @@ import { TabBar } from "@/components/TabBar";
 import { ButtonLink } from "@/components/ui";
 import { PILAR_LABEL, type Pilar } from "@/lib/domain";
 import Link from "next/link";
+import { cuando, esDiaEntreno, proximaFechaEntreno, resumenDias } from "@/lib/agenda";
 import { bloquesDelDia, contarEjercicios, duracionBloque, duracionTotalMin, etiquetaDia, leerUltimoDia, siguienteDia, type Bloque } from "@/lib/rutina";
 import { fechaLocal, racha, sesionesSemana } from "@/lib/sesion";
 import { cargarHistorial, type Historial } from "@/lib/sesion-nube";
@@ -20,6 +21,8 @@ function pilarDominante(bloques: Bloque[]): Pilar | null {
   }
   return [...t.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
+
+const hoyLocal = () => new Date();
 
 const fechaLarga = () =>
   new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
@@ -49,6 +52,15 @@ function HoyCliente() {
   const sugerido = siguienteDia(dias.length, hist?.ultimoDia ?? leerUltimoDia());
   const hoyBloques = bloquesDelDia(bloques, sugerido);
   const pilar = pilarDominante(hoyBloques);
+  // Agenda semanal: día de entreno, de descanso, o ya cumplido.
+  const diasEntreno = rutina?.diasEntreno ?? [];
+  const hoy = hoyLocal();
+  const descansa = !yaEntreno && !esDiaEntreno(diasEntreno, hoy);
+  const proxima = proximaFechaEntreno(diasEntreno, hoy, !yaEntreno);
+  const resumen =
+    hoyBloques.length > 0
+      ? `≈ ${duracionTotalMin(hoyBloques)} min · ${contarEjercicios(hoyBloques.length)}`
+      : "Este día aún no tiene ejercicios.";
 
   return (
     <>
@@ -73,22 +85,38 @@ function HoyCliente() {
             {/* Placeholder de estatua: degradado negro donde va el texto. */}
             <div aria-hidden className="absolute inset-0 bg-[radial-gradient(ellipse_at_85%_10%,#4a4542_0%,transparent_55%)]" />
             <div className="relative flex flex-col gap-4 p-5">
-              <p className="text-xs font-semibold uppercase tracking-wider text-muted">
-                Sesión de hoy{pilar ? ` · ${PILAR_LABEL[pilar]}` : ""}
+              <p className="text-xs font-semibold uppercase tracking-wider text-text">
+                {yaEntreno ? "✓ Hoy cumpliste" : descansa ? "Hoy descansas" : "Sesión de hoy"}
+                {!yaEntreno && !descansa && pilar ? ` · ${PILAR_LABEL[pilar]}` : ""}
               </p>
-              <div>
-                <h2 className="font-display text-2xl font-extrabold">{etiquetaDia(dias, sugerido)}</h2>
-                <p className="text-text">
-                  {hoyBloques.length > 0
-                    ? `≈ ${duracionTotalMin(hoyBloques)} min · ${contarEjercicios(hoyBloques.length)}`
-                    : "Este día aún no tiene ejercicios."}
-                </p>
-              </div>
-              {yaEntreno && <p className="text-sm text-text">✓ Hoy ya entrenaste. Este es tu próximo día.</p>}
-              {hoyBloques.length > 0 ? (
-                <ButtonLink href={`/sesion?dia=${sugerido}`}>{yaEntreno ? "Adelantar sesión" : "Empezar sesión"}</ButtonLink>
+              {yaEntreno || descansa ? (
+                <div>
+                  <h2 className="font-display text-2xl font-extrabold">
+                    {yaEntreno ? "Sesión hecha. Bien, guerrero." : "Recupera. También es entrenar."}
+                  </h2>
+                  <p className="mt-1 text-text">
+                    Tu próxima sesión: <strong>{etiquetaDia(dias, sugerido)}</strong>, {cuando(proxima, hoy)}. {resumen}
+                  </p>
+                </div>
               ) : (
+                <div>
+                  <h2 className="font-display text-2xl font-extrabold">{etiquetaDia(dias, sugerido)}</h2>
+                  <p className="text-text">{resumen}</p>
+                </div>
+              )}
+              {hoyBloques.length === 0 ? (
                 <ButtonLink href="/crear">Agregar ejercicios</ButtonLink>
+              ) : yaEntreno || descansa ? (
+                <ButtonLink href={`/sesion?dia=${sugerido}`} variant="secondary">
+                  {yaEntreno ? "Adelantar sesión" : "Entrenar de todos modos"}
+                </ButtonLink>
+              ) : (
+                <ButtonLink href={`/sesion?dia=${sugerido}`}>Empezar sesión</ButtonLink>
+              )}
+              {diasEntreno.length === 0 && (
+                <Link href="/agenda" className="min-h-[44px] py-2 text-sm font-semibold text-text underline underline-offset-4">
+                  Elegir mis días de entrenamiento
+                </Link>
               )}
             </div>
           </section>
@@ -96,7 +124,10 @@ function HoyCliente() {
 
         {rutina && dias.length > 1 && (
           <section aria-labelledby="mis-dias" className="flex flex-col gap-2">
-            <h2 id="mis-dias" className="text-xs font-semibold tracking-[0.12em] text-text uppercase">Tu rutina · {rutina.nombre}</h2>
+            <h2 id="mis-dias" className="text-xs font-semibold tracking-[0.12em] text-text uppercase">
+              Tu rutina · {rutina.nombre}
+              {diasEntreno.length > 0 && ` · ${resumenDias(diasEntreno)}`}
+            </h2>
             <ul className="flex flex-col gap-2">
               {dias.map((_, i) => {
                 const d = i + 1;

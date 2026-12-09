@@ -33,7 +33,13 @@ export type Bloque = {
 };
 
 /** dias[i] = nombre opcional del día i+1 (p. ej. "Pierna"); su largo es el número de días. */
-export type Rutina = { nombre: string; dias: string[]; bloques: Bloque[] };
+export type Rutina = {
+  nombre: string;
+  dias: string[];
+  /** Días de la semana en que se entrena (ISO 1 = lunes … 7 = domingo); vacío = sin agenda. */
+  diasEntreno: number[];
+  bloques: Bloque[];
+};
 
 export const MAX_DIAS = 7;
 
@@ -113,11 +119,12 @@ export const etiquetaDia = (dias: readonly string[], dia: number) =>
  * Rutina con forma válida: rutinas antiguas (sin días) quedan todas en el Día 1,
  * y siempre hay al menos tantos días como el mayor día usado.
  */
-export function normalizarRutina(r: { nombre?: string; dias?: string[]; bloques?: Partial<Bloque>[] }): Rutina {
+export function normalizarRutina(r: { nombre?: string; dias?: string[]; diasEntreno?: number[]; bloques?: Partial<Bloque>[] }): Rutina {
   const bloques = (r.bloques ?? []).map((b) => ({ ...b, dia: b.dia && b.dia >= 1 ? Math.min(b.dia, MAX_DIAS) : 1 }) as Bloque);
   const n = Math.max(1, r.dias?.length ?? 0, ...bloques.map((b) => b.dia));
   const dias = Array.from({ length: n }, (_, i) => r.dias?.[i] ?? "");
-  return { nombre: r.nombre ?? "Mi rutina", dias, bloques };
+  const diasEntreno = [...new Set((r.diasEntreno ?? []).filter((d) => d >= 1 && d <= 7))].sort((a, b) => a - b);
+  return { nombre: r.nombre ?? "Mi rutina", dias, diasEntreno, bloques };
 }
 
 /** Quita un día y sus ejercicios; los días siguientes se corren uno hacia atrás. */

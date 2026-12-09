@@ -36,7 +36,7 @@ export async function guardarRutinaNube(r: Rutina): Promise<ResultadoNube> {
 
   // duracion_min = la sesión más larga de la semana.
   const duracion = Math.max(0, ...r.dias.map((_, i) => duracionTotalMin(bloquesDelDia(r.bloques, i + 1))));
-  const cabecera = { nombre: r.nombre, dias: r.dias, duracion_min: duracion };
+  const cabecera = { nombre: r.nombre, dias: r.dias, dias_entreno: r.diasEntreno, duracion_min: duracion };
   let id = localStorage.getItem(KEY_ID);
 
   if (id) {
@@ -92,7 +92,7 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
 
   const { data: rutina } = await sb
     .from("rutina")
-    .select("id, nombre, dias")
+    .select("id, nombre, dias, dias_entreno")
     .order("creado_en", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -122,5 +122,16 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
     }];
   });
   localStorage.setItem(KEY_ID, rutina.id);
-  return { id: rutina.id, ...normalizarRutina({ nombre: rutina.nombre, dias: rutina.dias ?? [], bloques }) };
+  return { id: rutina.id, ...normalizarRutina({ nombre: rutina.nombre, dias: rutina.dias ?? [], diasEntreno: rutina.dias_entreno ?? [], bloques }) };
+}
+
+/** Guarda solo los días de la semana de entreno (sin tocar los bloques ni el historial). */
+export async function guardarDiasEntrenoNube(dias: number[]): Promise<ResultadoNube> {
+  if (!supabaseConfigurado) return "sin_sesion";
+  const id = localStorage.getItem(KEY_ID);
+  const sb = createClient();
+  const { data: auth } = await sb.auth.getUser();
+  if (!auth.user || !id) return "sin_sesion";
+  const { error } = await sb.from("rutina").update({ dias_entreno: dias }).eq("id", id);
+  return error ? "error" : "guardada";
 }
