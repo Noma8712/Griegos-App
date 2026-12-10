@@ -84,15 +84,20 @@ function HoyCliente() {
             <ButtonLink href="/crear">Crear mi rutina</ButtonLink>
           </section>
         ) : hoy.tipo === "descanso" ? (
-          <section className="flex flex-col gap-3 rounded-[18px] bg-surface p-5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted">Hoy</p>
+          <section className="flex flex-col gap-3 rounded-[18px] bg-accent p-5 text-bg">
+            <p className="text-xs font-semibold uppercase tracking-wider">Hoy</p>
             <h2 className="font-display text-2xl font-extrabold">Día de descanso</h2>
-            <p className="text-text">
-              El músculo crece cuando descansa.
-              {hoy.siguiente &&
-                ` Próxima sesión: ${etiquetaDia(dias, hoy.siguiente.dia)}, el ${SEMANA.find((d) => d.id === hoy.siguiente!.diaSemana)?.label}.`}
+            <p>
+              El músculo crece cuando descansas.
+              {hoy.siguiente && (
+                <>
+                  <br />
+                  <strong className="font-bold">Próxima sesión:</strong> {etiquetaDia(dias, hoy.siguiente.dia)}, el{" "}
+                  {SEMANA.find((d) => d.id === hoy.siguiente!.diaSemana)?.label}.
+                </>
+              )}
             </p>
-            {yaEntreno && <p className="text-sm text-text">✓ Hoy ya entrenaste.</p>}
+            {yaEntreno && <p className="text-sm">✓ Hoy ya entrenaste.</p>}
           </section>
         ) : (
           <section className="relative overflow-hidden rounded-[18px] bg-surface">
