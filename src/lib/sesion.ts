@@ -66,3 +66,26 @@ export function cambiosDescanso(bloques: readonly { uid: string; descanso_s: num
     .filter((b) => b.uid in d && d[b.uid] !== (b.descanso_s ?? 0))
     .map((b) => ({ uid: b.uid, descanso_s: d[b.uid] }));
 }
+
+/** Valores reales de una serie hecha (carga en la unidad en pantalla o en kg, según quién la use). */
+export type SerieHecha = { reps: number | null; carga: number | null };
+/** Series marcadas de un ejercicio: número de serie (1…n) → valores. */
+export type Series = Record<number, SerieHecha>;
+
+/**
+ * Marca o desmarca la serie `n`. Al marcarla guarda los reps y la carga que hay
+ * en pantalla en ese momento; al tocarla de nuevo se borra (deshacer).
+ */
+export function alternarSerie(series: Series, n: number, valores: SerieHecha): Series {
+  if (n in series) {
+    const resto = { ...series };
+    delete resto[n];
+    return resto;
+  }
+  return { ...series, [n]: { ...valores } };
+}
+
+export const seriesHechas = (series: Series | undefined) => Object.keys(series ?? {}).length;
+
+/** El ejercicio queda hecho cuando todas sus series están marcadas. */
+export const todasLasSeries = (series: Series | undefined, total: number) => total > 0 && seriesHechas(series) >= total;

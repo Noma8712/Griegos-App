@@ -16,7 +16,18 @@ import {
   type Bloque,
   type Rutina,
 } from "@/lib/rutina";
-import { aplicarDescansos, cambiosDescanso, estadoSesion, formatoReloj, type Descansos, type EstadoSesion } from "@/lib/sesion";
+import {
+  alternarSerie,
+  aplicarDescansos,
+  cambiosDescanso,
+  estadoSesion,
+  formatoReloj,
+  seriesHechas,
+  todasLasSeries,
+  type Descansos,
+  type EstadoSesion,
+  type Series,
+} from "@/lib/sesion";
 import { actualizarDescansos, guardarSesion, type Resultado } from "@/lib/sesion-nube";
 import { aKg, leerUnidadesLocal } from "@/lib/perfil-nube";
 import { POR_ID, useRutina } from "@/lib/useRutina";
@@ -128,6 +139,25 @@ function Checklist({ rutina, rutinaId, dia }: { rutina: Rutina; rutinaId: string
   const iniciar = (titulo: string, fases: Fase[]) =>
     setTimer({ titulo, fases, idx: 0, finFase: ahora + fases[0].s * 1000 });
 
+  /**
+   * Tocar un círculo de serie: la marca con los reps y la carga en pantalla y arranca
+   * el descanso. Al marcar la última el ejercicio queda hecho. Tocarla otra vez la desmarca.
+   */
+  function marcarSerie(b: (typeof bloques)[number], n: number) {
+    const r = res[b.uid];
+    const marcando = !(n in (r.series ?? {}));
+    const series = alternarSerie(r.series ?? {}, n, { reps: r.reps, carga: r.carga });
+    const completo = todasLasSeries(series, b.series);
+    set(b.uid, { series, hecho: completo || (r.hecho && marcando) });
+    if (!marcando) return;
+    vibrar(completo ? [60, 60, 60] : 40);
+    if ((b.descanso_s ?? 0) > 0) iniciar(`${POR_ID.get(b.ejercicio_id)?.nombre ?? ""} · serie ${n} de ${b.series}`, fasesDe(b, true));
+  }
+
+  const kg = (c: number | null) => (c == null ? null : aKg(c, unidad));
+  const seriesEnKg = (s: Series | undefined): Series | undefined =>
+    s && Object.fromEntries(Object.entries(s).map(([n, x]) => [n, { ...x, carga: kg(x.carga) }]));
+
   async function terminar() {
     setGuardando(true);
     const r = rutinaId
@@ -137,7 +167,7 @@ function Checklist({ rutina, rutinaId, dia }: { rutina: Rutina; rutinaId: string
           bloques,
           // El historial guarda la carga en kg, sin importar la unidad en pantalla.
           resultados: Object.fromEntries(
-            Object.entries(res).map(([uid, x]) => [uid, { ...x, carga: x.carga == null ? null : aKg(x.carga, unidad) }]),
+            Object.entries(res).map(([uid, x]) => [uid, { ...x, carga: kg(x.carga), series: seriesEnKg(x.series) }]),
           ),
           estado,
           duracionS: (ahora - inicio) / 1000,
@@ -214,13 +244,16 @@ function Checklist({ rutina, rutinaId, dia }: { rutina: Rutina; rutinaId: string
                 </button>
                 <div className="min-w-0 flex-1 pt-1">
                   <h2 className={`font-semibold ${r.hecho ? "text-muted line-through" : "text-text"}`}>{e?.nombre ?? b.ejercicio_id}</h2>
-                  <p className="text-sm text-muted">{planificado(b)}</p>
+                  <p className="text-sm text-muted">
+                    {planificado(b)}
+                    {b.tipo === "fuerza" && seriesHechas(r.series) > 0 && ` · ${seriesHechas(r.series)}/${b.series} series`}
+                  </p>
                 </div>
               </div>
 
               {esActivo && (
-                <div className="flex flex-col gap-3 pl-14">
-                  {e?.notas && <p className="text-sm text-text">{e.notas}</p>}
+                <div className="flex flex-col gap-3">
+                  {e?.notas && <p className="pl-14 text-sm text-text">{e.notas}</p>}
                   {b.tipo !== "flujo" && (
                     <div className="flex flex-wrap gap-2">
                       {b.tipo === "fuerza" && (
@@ -238,6 +271,9 @@ function Checklist({ rutina, rutinaId, dia }: { rutina: Rutina; rutinaId: string
                         unidad="s"
                         onChange={(v) => setDescansos((d) => ({ ...d, [b.uid]: v }))}
                       />
+                      {b.tipo === "fuerza" && b.series > 0 && (
+                        <CirculosSeries total={b.series} series={r.series} onMarcar={(n) => marcarSerie(b, n)} />
+                      )}
                     </div>
                   )}
                   <div className="flex flex-wrap gap-2">
@@ -301,6 +337,35 @@ function Checklist({ rutina, rutinaId, dia }: { rutina: Rutina; rutinaId: string
         </div>
       )}
     </>
+  );
+}
+
+/** Fila de círculos numerados, uno por serie: se marcan al tocarlos. */
+function CirculosSeries({ total, series, onMarcar }: { total: number; series: Series | undefined; onMarcar: (n: number) => void }) {
+  return (
+    <div role="group" aria-label={`Series: ${seriesHechas(series)} de ${total} hechas`} className="flex items-center gap-0.5 rounded-xl border border-line bg-surface-2 px-1">
+      {Array.from({ length: total }, (_, i) => i + 1).map((n) => {
+        const s = series?.[n];
+        return (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={!!s}
+            aria-label={s ? `Serie ${n} hecha (${s.reps ?? 0} reps). Toca para desmarcar` : `Marcar serie ${n}`}
+            onClick={() => onMarcar(n)}
+            className="grid size-11 place-items-center"
+          >
+            <span
+              className={`grid size-9 place-items-center rounded-full border-2 font-display text-sm font-bold tabular-nums ${
+                s ? "border-accent bg-accent text-black" : "border-line text-text"
+              }`}
+            >
+              {n}
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 

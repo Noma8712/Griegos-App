@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aKg } from "./perfil-nube";
-import { aplicarDescansos, cambiosDescanso, estadoSesion, formatoReloj, inicioSemana, racha, sesionesSemana } from "./sesion";
+import { alternarSerie, aplicarDescansos, cambiosDescanso, estadoSesion, seriesHechas, todasLasSeries, formatoReloj, inicioSemana, racha, sesionesSemana } from "./sesion";
 
 describe("estadoSesion", () => {
   it("completa / parcial / no realizada", () => {
@@ -67,5 +67,22 @@ describe("unidades de carga", () => {
     expect(aKg(100, "lb")).toBe(45.4);
     expect(aKg(45, "lb")).toBe(20.4);
     expect(aKg(60, "kg")).toBe(60);
+  });
+});
+
+describe("series de la sesión", () => {
+  it("marcar guarda reps y carga de ese momento; tocar de nuevo la borra", () => {
+    let s = alternarSerie({}, 1, { reps: 12, carga: 60 });
+    s = alternarSerie(s, 2, { reps: 10, carga: 65 });
+    expect(s).toEqual({ 1: { reps: 12, carga: 60 }, 2: { reps: 10, carga: 65 } });
+    s = alternarSerie(s, 1, { reps: 0, carga: 0 });
+    expect(s).toEqual({ 2: { reps: 10, carga: 65 } });
+  });
+  it("el ejercicio queda hecho al completar todas las series", () => {
+    const s = { 1: { reps: 12, carga: null }, 2: { reps: 12, carga: null } };
+    expect(seriesHechas(s)).toBe(2);
+    expect(todasLasSeries(s, 3)).toBe(false);
+    expect(todasLasSeries({ ...s, 3: { reps: 8, carga: null } }, 3)).toBe(true);
+    expect(todasLasSeries(undefined, 3)).toBe(false);
   });
 });
