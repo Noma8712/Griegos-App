@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { TabBar } from "@/components/TabBar";
 import { Button, Chip, Stepper } from "@/components/ui";
 import data from "@/data/ejercicios.json";
@@ -141,6 +141,12 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
   const editar = (uid: string, p: Partial<Bloque>) => cambiar(bloques.map((b) => (b.uid === uid ? { ...b, ...p } : b)));
 
   const [guardando, setGuardando] = useState(false);
+
+  /** Vuelve a la biblioteca con el día actual ya seleccionado, desde arriba. */
+  function irABiblioteca() {
+    setVista("biblioteca");
+    window.scrollTo({ top: 0 });
+  }
 
   async function guardar() {
     const rutina = {
@@ -302,7 +308,7 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
           </>
         ) : (
           <>
-            <button type="button" onClick={() => setVista("biblioteca")} className="min-h-[44px] self-start text-sm font-semibold text-text">
+            <button type="button" onClick={irABiblioteca} className="min-h-[44px] self-start text-sm font-semibold text-text">
               ← Agregar ejercicios
             </button>
             <div className="flex flex-col gap-2">
@@ -371,9 +377,12 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
             </fieldset>
 
             {delDia.length === 0 && (
-              <p className="rounded-[14px] bg-surface-3 p-5 text-text">
-                El {etiqueta} aún no tiene ejercicios. Vuelve a la biblioteca y toca «+».
-              </p>
+              <div className="flex flex-col gap-4 rounded-[14px] bg-surface-3 p-5">
+                <p className="text-text">El {etiqueta} aún no tiene ejercicios. Elígelos en la biblioteca y toca «+».</p>
+                <Button variant="secondary" onClick={irABiblioteca}>
+                  + Agregar ejercicios al Día {dia}
+                </Button>
+              </div>
             )}
 
             {SECCIONES.map((s) => {
@@ -517,8 +526,15 @@ function BarraDias({
   onElegir: (d: number) => void;
   onAgregar: () => void;
 }) {
+  // Que el día seleccionado siempre se vea, aunque la fila tenga que desplazarse.
+  const fila = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const activo = fila.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    activo?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [dia, dias.length]);
+
   return (
-    <div className="-mx-6 flex gap-2 overflow-x-auto px-6 pb-1" role="tablist" aria-label="Días de la rutina">
+    <div ref={fila} className="-mx-6 flex gap-2 overflow-x-auto px-6 pb-1" role="tablist" aria-label="Días de la rutina">
       {dias.map((nombre, i) => {
         const d = i + 1;
         const activo = d === dia;
