@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Castoro, Inter } from "next/font/google";
+import { PortadaAlAbrir } from "@/components/PortadaAlAbrir";
 import "./globals.css";
 
 const castoro = Castoro({
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${castoro.variable} ${archivo.variable} ${inter.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-bg text-text">
+        <PortadaAlAbrir />
         <div className="mx-auto flex min-h-dvh w-full max-w-[480px] flex-col">{children}</div>
       </body>
     </html>

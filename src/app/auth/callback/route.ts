@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
       // Quien ya completó el perfilado (p. ej. vuelve a entrar con Google) va directo a Hoy.
       if (destino === "/perfilado" && data.user) {
         const { data: perfil } = await supabase.from("perfil").select("nivel").eq("user_id", data.user.id).maybeSingle();
-        if (perfil?.nivel) return NextResponse.redirect(`${origin}/hoy`);
+        if (perfil?.nivel) return NextResponse.redirect(`${origin}/hoy?entrada=1`);
       }
       return NextResponse.redirect(`${origin}${destino}`);
     }
