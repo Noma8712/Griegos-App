@@ -1,11 +1,24 @@
 import Image from "next/image";
 import { AvisoCuentaBorrada } from "@/components/AvisoCuentaBorrada";
 import { ButtonLink } from "@/components/ui";
+import { createClient } from "@/lib/supabase/server";
 import portada from "../../public/brand/portada.jpg";
 
+/** Con sesión iniciada, «Continuar» lleva a Hoy (o al perfilado si no lo terminó). */
+async function destinoConSesion(): Promise<string | null> {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return null;
+  const sb = await createClient();
+  const { data } = await sb.auth.getUser();
+  if (!data.user) return null;
+  const { data: perfil } = await sb.from("perfil").select("nivel").eq("user_id", data.user.id).maybeSingle();
+  return perfil?.nivel ? "/hoy" : "/perfilado";
+}
+
 // 1. Intro — portada: estatua a sangre + logo oficial (greca y mancuerna) + llamada a la acción.
+// Sale siempre al abrir la app (ver PortadaAlAbrir en el layout), también con sesión iniciada.
 // TODO: animación Lottie/Rive saltable, solo la primera vez.
-export default function Intro() {
+export default async function Intro() {
+  const destino = await destinoConSesion();
   return (
     <main className="relative isolate flex flex-1 flex-col justify-end overflow-hidden px-6 pb-[max(2rem,env(safe-area-inset-bottom))]">
       <Image
@@ -40,10 +53,16 @@ export default function Intro() {
       </div>
       <div className="flex flex-col gap-3">
         <AvisoCuentaBorrada />
-        <ButtonLink href="/login?nuevo=1">Comenzar</ButtonLink>
-        <ButtonLink href="/login" variant="secondary">
-          Ya tengo cuenta
-        </ButtonLink>
+        {destino ? (
+          <ButtonLink href={destino}>Continuar</ButtonLink>
+        ) : (
+          <>
+            <ButtonLink href="/login?nuevo=1">Comenzar</ButtonLink>
+            <ButtonLink href="/login" variant="secondary">
+              Ya tengo cuenta
+            </ButtonLink>
+          </>
+        )}
       </div>
     </main>
   );
