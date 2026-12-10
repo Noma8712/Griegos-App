@@ -1,9 +1,15 @@
 /** Guardar la sesión realizada (sesion_programada + registro) y leer el historial. */
 import type { Bloque } from "./rutina";
-import { fechaLocal, type EstadoSesion } from "./sesion";
+import { fechaLocal, type EstadoSesion, type Series } from "./sesion";
 import { createClient, supabaseConfigurado } from "./supabase/client";
 
-export type Resultado = { hecho: boolean; reps: number | null; carga: number | null };
+export type Resultado = {
+  hecho: boolean;
+  reps: number | null;
+  carga: number | null;
+  /** Series marcadas en la sesión (fuerza), con sus reps y carga reales. */
+  series?: Series;
+};
 
 const esUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
@@ -37,18 +43,20 @@ export async function guardarSesion(args: {
     .single();
   if (error || !sesion) return "error";
 
-  const filas = args.bloques.map((b) => {
+  // Por ejercicio: una fila resumen (serie = null) y una fila por cada serie marcada (serie = 1…n).
+  const filas = args.bloques.flatMap((b) => {
     const r = args.resultados[b.uid];
-    return {
+    const base = {
       user_id: user.id,
       sesion_id: sesion.id,
       bloque_id: esUuid(b.uid) ? b.uid : null,
       ejercicio_id: b.ejercicio_id,
       planificado: { series: b.series, reps: b.reps, descanso_s: b.descanso_s, trabajo_s: b.trabajo_s, duracion_s: b.duracion_s },
-      hecho: r?.hecho ?? false,
-      reps: r?.reps ?? null,
-      carga: r?.carga ?? null,
     };
+    const series = Object.entries(r?.series ?? {})
+      .map(([n, x]) => ({ ...base, serie: Number(n), hecho: true, reps: x.reps, carga: x.carga }))
+      .sort((a, z) => a.serie - z.serie);
+    return [{ ...base, serie: null, hecho: r?.hecho ?? false, reps: r?.reps ?? null, carga: r?.carga ?? null }, ...series];
   });
   const { error: errReg } = await sb.from("registro").insert(filas);
   return errReg ? "error" : "guardada";
