@@ -1,11 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { TabBar } from "@/components/TabBar";
 import { Button, Chip, Stepper } from "@/components/ui";
 import data from "@/data/ejercicios.json";
 import { advertencias, type Ejercicio } from "@/lib/catalogo";
 import type { Pilar } from "@/lib/domain";
+import { miniatura } from "@/lib/miniaturas";
 import { leerOnboarding } from "@/lib/onboarding";
 import { guardarRutinaNube } from "@/lib/rutina-nube";
 import { useRutina } from "@/lib/useRutina";
@@ -122,6 +124,11 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
     setDia(Math.min(dia, r.dias.length));
     setAviso(null);
   }
+  function vaciarDia() {
+    if (delDia.length === 0) return;
+    if (!window.confirm(`¿Borrar ${delDia.length === 1 ? "el ejercicio" : `los ${delDia.length} ejercicios`} del ${etiqueta} y empezar de cero?`)) return;
+    cambiar(bloques.filter((b) => b.dia !== dia));
+  }
   const renombrarDia = (v: string) => {
     setDias(dias.map((d, i) => (i === dia - 1 ? v : d)));
     setAviso(null);
@@ -156,7 +163,7 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
   }
 
   const pie = (
-    <div className="sticky bottom-[calc(56px+env(safe-area-inset-bottom))] flex items-center gap-3 border-t border-surface bg-black px-6 py-3">
+    <div className="sticky bottom-[calc(56px+env(safe-area-inset-bottom))] flex items-center gap-2 border-t border-surface bg-black px-6 py-3">
       {vista === "biblioteca" ? (
         <button
           type="button"
@@ -164,7 +171,7 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
           className="min-h-[52px] flex-1 rounded-[14px] border border-line px-3 text-left"
         >
           <span className="block font-display font-bold text-text">{etiqueta} · {contarEjercicios(delDia.length)}</span>
-          <span className="text-xs text-muted">≈ {minutos} min · Ver y editar</span>
+          <span className="block whitespace-nowrap text-xs text-muted">≈ {minutos} min · <span className="text-accent">Ver y editar</span></span>
         </button>
       ) : (
         <div className="flex-1">
@@ -172,7 +179,17 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
           <span className="text-xs text-muted">≈ {minutos} min estimados</span>
         </div>
       )}
-      <div className="w-32">
+      <button
+        type="button"
+        onClick={vaciarDia}
+        disabled={delDia.length === 0}
+        aria-label={`Borrar los ejercicios del ${etiqueta}`}
+        title="Borrar lo seleccionado"
+        className="grid size-12 shrink-0 place-items-center rounded-[14px] border border-line text-text disabled:text-faint"
+      >
+        <IconoPapelera />
+      </button>
+      <div className="w-28">
         <Button onClick={guardar} disabled={bloques.length === 0 || guardando}>
           {guardando ? "…" : "Guardar"}
         </Button>
@@ -234,37 +251,49 @@ function Constructor({ inicial, parq }: { inicial: Rutina | null; parq: ParqResp
               {visibles.map((e) => {
                 const dentro = agregados.has(e.id);
                 const riesgos = advertencias(e, parq);
+                const img = miniatura(e.id);
                 return (
-                  <li key={e.id} className="flex items-center gap-3 rounded-[14px] bg-surface-3 p-4">
-                    <div className="min-w-0 flex-1">
-                      <p className={`font-semibold ${dentro ? "text-accent" : "text-text"}`}>
-                        {dentro && <span aria-hidden>✓ </span>}
-                        {e.nombre}
-                      </p>
-                      <p className="text-sm text-muted">
-                        {resumen(e)} · {e.nivel[0].toUpperCase() + e.nivel.slice(1)}
-                      </p>
-                      <p className="truncate text-xs text-faint">{e.equipo_texto}</p>
-                      {riesgos.length > 0 && (
-                        <p className="mt-1 text-xs text-text">
-                          ⚠ Precaución por tu salud: {riesgos.map((r) => RIESGO_LABEL[r]).join(", ")}
-                        </p>
+                  <li key={e.id} className="flex items-stretch overflow-hidden rounded-[14px] bg-surface-3">
+                    <div className="relative w-[84px] shrink-0 bg-surface-2" aria-hidden>
+                      {img ? (
+                        <Image src={img} alt="" fill sizes="84px" className="object-cover" />
+                      ) : (
+                        <span className="absolute inset-0 grid place-items-center text-faint">
+                          <IconoFigura />
+                        </span>
                       )}
                     </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        cambiar(
-                          dentro
-                            ? bloques.filter((b) => !(b.ejercicio_id === e.id && b.dia === dia))
-                            : [...bloques, crearBloque(e, dia)],
-                        )
-                      }
-                      aria-label={`${dentro ? "Quitar" : "Agregar"} ${e.nombre} ${dentro ? "de" : "a"}l ${etiqueta}`}
-                      className="grid size-11 shrink-0 place-items-center rounded-xl border border-line text-xl text-text"
-                    >
-                      {dentro ? "−" : "+"}
-                    </button>
+                    <div className="flex min-w-0 flex-1 items-center gap-3 p-4">
+                      <div className="min-w-0 flex-1">
+                        <p className={`font-semibold ${dentro ? "text-accent" : "text-text"}`}>
+                          {dentro && <span aria-hidden>✓ </span>}
+                          {e.nombre}
+                        </p>
+                        <p className="text-sm text-muted">
+                          {resumen(e)} · {e.nivel[0].toUpperCase() + e.nivel.slice(1)}
+                        </p>
+                        <p className="truncate text-xs text-faint">{e.equipo_texto}</p>
+                        {riesgos.length > 0 && (
+                          <p className="mt-1 text-xs text-text">
+                            ⚠ Precaución por tu salud: {riesgos.map((r) => RIESGO_LABEL[r]).join(", ")}
+                          </p>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          cambiar(
+                            dentro
+                              ? bloques.filter((b) => !(b.ejercicio_id === e.id && b.dia === dia))
+                              : [...bloques, crearBloque(e, dia)],
+                          )
+                        }
+                        aria-label={`${dentro ? "Quitar" : "Agregar"} ${e.nombre} ${dentro ? "de" : "a"}l ${etiqueta}`}
+                        className="grid size-11 shrink-0 place-items-center rounded-xl border border-line text-xl text-text"
+                      >
+                        {dentro ? "−" : "+"}
+                      </button>
+                    </div>
                   </li>
                 );
               })}
@@ -520,5 +549,23 @@ function BarraDias({
         </button>
       )}
     </div>
+  );
+}
+
+function IconoPapelera() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+    </svg>
+  );
+}
+
+/** Espacio para los ejercicios que aún no tienen miniatura. */
+function IconoFigura() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="5" r="2" />
+      <path d="M12 7v7M8 10l4-2 4 2M9 21l3-7 3 7" />
+    </svg>
   );
 }
