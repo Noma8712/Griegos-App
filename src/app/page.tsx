@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { Suspense } from "react";
 import { AvisoCuentaBorrada } from "@/components/AvisoCuentaBorrada";
 import { ButtonLink } from "@/components/ui";
 import { createClient } from "@/lib/supabase/server";
@@ -17,8 +18,22 @@ async function destinoConSesion(): Promise<string | null> {
 // 1. Intro — portada: estatua a sangre + logo oficial (greca y mancuerna) + llamada a la acción.
 // Sale siempre al abrir la app (ver PortadaAlAbrir en el layout), también con sesión iniciada.
 // TODO: animación Lottie/Rive saltable, solo la primera vez.
-export default async function Intro() {
+/** Botones según haya sesión o no. Va en Suspense: la sesión se lee de las cookies en cada visita. */
+async function Acciones() {
   const destino = await destinoConSesion();
+  return destino ? (
+    <ButtonLink href={destino}>Continuar</ButtonLink>
+  ) : (
+    <>
+      <ButtonLink href="/login?nuevo=1">Comenzar</ButtonLink>
+      <ButtonLink href="/login" variant="secondary">
+        Ya tengo cuenta
+      </ButtonLink>
+    </>
+  );
+}
+
+export default function Intro() {
   return (
     <main className="relative isolate flex flex-1 flex-col justify-end overflow-hidden px-6 pb-[max(2rem,env(safe-area-inset-bottom))]">
       <Image
@@ -53,16 +68,9 @@ export default async function Intro() {
       </div>
       <div className="flex flex-col gap-3">
         <AvisoCuentaBorrada />
-        {destino ? (
-          <ButtonLink href={destino}>Continuar</ButtonLink>
-        ) : (
-          <>
-            <ButtonLink href="/login?nuevo=1">Comenzar</ButtonLink>
-            <ButtonLink href="/login" variant="secondary">
-              Ya tengo cuenta
-            </ButtonLink>
-          </>
-        )}
+        <Suspense fallback={<div aria-hidden className="min-h-[116px]" />}>
+          <Acciones />
+        </Suspense>
       </div>
     </main>
   );
