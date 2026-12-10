@@ -1,5 +1,6 @@
 /** Guardar la sesión realizada (sesion_programada + registro) y leer el historial. */
 import type { Bloque } from "./rutina";
+import type { FilaRegistro } from "./calendario";
 import { fechaLocal, type EstadoSesion, type Series } from "./sesion";
 import { createClient, supabaseConfigurado } from "./supabase/client";
 
@@ -106,4 +107,40 @@ export async function actualizarDescansos(cambios: { uid: string; descanso_s: nu
     conId.map((c) => sb.from("bloque_rutina").update({ descanso_s: c.descanso_s }).eq("id", c.uid)),
   );
   return resultados.some((r) => r.error) ? "error" : "guardada";
+}
+
+export type SesionDelDia = {
+  id: string;
+  fecha: string;
+  diaRutina: number;
+  estado: EstadoSesion;
+  duracionS: number | null;
+  registro: FilaRegistro[];
+};
+
+/**
+ * Sesiones hechas (completas o parciales) entre dos fechas, con su registro por serie.
+ * null si no hay cuenta; [] si hubo un error de red (el calendario muestra solo el plan).
+ */
+export async function cargarSesionesRango(desde: string, hasta: string): Promise<SesionDelDia[] | null> {
+  if (!supabaseConfigurado) return null;
+  const sb = createClient();
+  const { data: auth } = await sb.auth.getUser();
+  if (!auth.user) return null;
+  const { data, error } = await sb
+    .from("sesion_programada")
+    .select("id, fecha, dia_rutina, estado, duracion_real_s, completada_en, registro(ejercicio_id, serie, hecho, reps, carga, planificado)")
+    .in("estado", ["completa", "parcial"])
+    .gte("fecha", desde)
+    .lte("fecha", hasta)
+    .order("completada_en", { ascending: true, nullsFirst: true });
+  if (error || !data) return [];
+  return data.map((s) => ({
+    id: s.id as string,
+    fecha: s.fecha as string,
+    diaRutina: s.dia_rutina as number,
+    estado: s.estado as EstadoSesion,
+    duracionS: (s.duracion_real_s as number | null) ?? null,
+    registro: ((s.registro as FilaRegistro[] | null) ?? []).map((r) => ({ ...r, carga: r.carga == null ? null : Number(r.carga) })),
+  }));
 }
