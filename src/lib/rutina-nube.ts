@@ -4,6 +4,7 @@
  */
 import type { Bloque, Rutina } from "./rutina";
 import { bloquesDelDia, duracionTotalMin, normalizarRutina } from "./rutina";
+import { fechaLocal } from "./sesion";
 import { createClient, supabaseConfigurado } from "./supabase/client";
 
 const KEY_ID = "griegos.rutina.id";
@@ -90,7 +91,8 @@ type FilaBloque = {
   duracion_s: number | null;
 };
 
-export type RutinaNube = Rutina & { id: string };
+/** creadoEn = fecha local (AAAA-MM-DD) en que se creó la rutina. */
+export type RutinaNube = Rutina & { id: string; creadoEn: string };
 
 /**
  * Última rutina del usuario con sus bloques (el uid de cada bloque es su id en BD,
@@ -104,9 +106,9 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
 
   const ultima = (campos: string) =>
     sb.from("rutina").select(campos).order("creado_en", { ascending: false }).limit(1).maybeSingle();
-  let res = await ultima("id, nombre, dias, semana");
-  if (faltaSemana(res.error)) res = await ultima("id, nombre, dias");
-  const rutina = res.data as unknown as { id: string; nombre: string; dias: string[] | null; semana?: number[] | null } | null;
+  let res = await ultima("id, nombre, dias, semana, creado_en");
+  if (faltaSemana(res.error)) res = await ultima("id, nombre, dias, creado_en");
+  const rutina = res.data as unknown as { id: string; nombre: string; dias: string[] | null; semana?: number[] | null; creado_en: string } | null;
   if (!rutina) return null;
 
   const { data: filas } = await sb
@@ -133,5 +135,5 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
     }];
   });
   localStorage.setItem(KEY_ID, rutina.id);
-  return { id: rutina.id, ...normalizarRutina({ nombre: rutina.nombre, dias: rutina.dias ?? [], semana: rutina.semana ?? [], bloques }) };
+  return { id: rutina.id, creadoEn: fechaLocal(new Date(rutina.creado_en)), ...normalizarRutina({ nombre: rutina.nombre, dias: rutina.dias ?? [], semana: rutina.semana ?? [], bloques }) };
 }

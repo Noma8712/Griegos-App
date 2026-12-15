@@ -17,8 +17,10 @@ import {
   sesionDeHoy,
   type Bloque,
 } from "@/lib/rutina";
+import { inicioPendientes, planConPendientes } from "@/lib/pendientes";
 import { fechaLocal, racha, sesionesSemana } from "@/lib/sesion";
 import { cargarHistorial, type Historial } from "@/lib/sesion-nube";
+import { PreguntaPendiente } from "./PreguntaPendiente";
 import { useEnCliente } from "@/lib/useEnCliente";
 import { POR_ID, useRutina } from "@/lib/useRutina";
 
@@ -32,6 +34,11 @@ function pilarDominante(bloques: Bloque[]): Pilar | null {
   return [...t.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
+const aFecha = (f: string) => {
+  const [a, m, d] = f.split("-").map(Number);
+  return new Date(a, m - 1, d);
+};
+
 const fechaLarga = () =>
   new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
 
@@ -41,8 +48,9 @@ export default function Hoy() {
 }
 
 function HoyCliente() {
-  const { cargando, rutina } = useRutina();
+  const { cargando, rutina, rutinaId, creadoEn } = useRutina();
   const [hist, setHist] = useState<Historial | null>(null);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     let vivo = true;
@@ -50,7 +58,7 @@ function HoyCliente() {
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [version]);
 
   const fechas = hist?.fechasEntrenadas ?? [];
   const yaEntreno = fechas.includes(fechaLocal());
@@ -58,10 +66,24 @@ function HoyCliente() {
   const dias = rutina?.dias ?? [""];
   // Con calendario manda el día de la semana; sin él, el día siguiente al último entrenado
   // (en la cuenta o, sin cuenta, en este dispositivo).
-  const hoy = rutina
+  let hoy = rutina
     ? sesionDeHoy(rutina, new Date().getDay(), hist?.ultimoDia ?? leerUltimoDia())
     : ({ tipo: "rotacion", dia: 1 } as const);
-  const sugerido = hoy.tipo === "descanso" ? 0 : hoy.dia;
+
+  // Con calendario y cuenta: los días que pasaron sin sesión quedan pendientes y la rutina se corre.
+  const hoyF = fechaLocal();
+  const eventos = (hist?.eventos ?? []).filter((e) => e.rutinaId === rutinaId);
+  const plan =
+    rutina && hist && rutinaId && creadoEn ? planConPendientes(rutina, eventos, hoyF, inicioPendientes(creadoEn)) : null;
+  const hechoHoy = eventos.find((e) => e.fecha === hoyF && e.hecho);
+  if (plan) {
+    const prox = plan.proximas[0];
+    if (plan.asignadoHoy > 0) hoy = { tipo: "programada", dia: hechoHoy?.dia ?? plan.siguiente };
+    else hoy = { tipo: "descanso", siguiente: prox ? { dia: prox.dia, diaSemana: aFecha(prox.fecha).getDay() } : null };
+  }
+  const pendientes = plan && !hechoHoy ? plan.atrasados : [];
+  const corrido = !!plan && !hechoHoy && plan.asignadoHoy > 0 && plan.siguiente !== plan.asignadoHoy ? plan.asignadoHoy : 0;
+  const sugerido = pendientes[0]?.dia ?? (hoy.tipo === "descanso" ? 0 : hoy.dia);
   const hoyBloques = bloquesDelDia(bloques, sugerido);
   const pilar = pilarDominante(hoyBloques);
 
@@ -83,6 +105,13 @@ function HoyCliente() {
             <p className="text-text">Arma tu primera sesión con la biblioteca de ejercicios.</p>
             <ButtonLink href="/crear">Crear mi rutina</ButtonLink>
           </section>
+        ) : pendientes.length > 0 && rutinaId ? (
+          <PreguntaPendiente
+            pendientes={pendientes}
+            dias={dias}
+            rutinaId={rutinaId}
+            onSaltado={() => setVersion((v) => v + 1)}
+          />
         ) : hoy.tipo === "descanso" ? (
           <section className="flex flex-col gap-3 rounded-[18px] bg-accent p-5 text-bg">
             <p className="text-xs font-semibold uppercase tracking-wider">Hoy</p>
@@ -115,6 +144,11 @@ function HoyCliente() {
                     : "Este día aún no tiene ejercicios."}
                 </p>
               </div>
+              {corrido > 0 && (
+                <p className="text-sm text-text">
+                  Tu rutina se corrió: hoy tocaba {etiquetaDia(dias, corrido)}, pero primero va este.
+                </p>
+              )}
               {yaEntreno && (
                 <p className="text-sm text-text">
                   {hoy.tipo === "programada" ? "✓ Hoy ya entrenaste. Puedes repetir si quieres." : "✓ Hoy ya entrenaste. Este es tu próximo día."}

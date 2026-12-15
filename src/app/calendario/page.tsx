@@ -16,6 +16,7 @@ import {
   type EjercicioHecho,
   type EstadoDia,
 } from "@/lib/calendario";
+import { inicioPendientes, planConPendientes } from "@/lib/pendientes";
 import { leerUnidadesLocal, type Unidad } from "@/lib/perfil-nube";
 import { bloquesDelDia, contarEjercicios, duracionTotalMin, etiquetaDia, SEMANA, type Rutina } from "@/lib/rutina";
 import { fechaLocal, formatoReloj, racha, sesionesSemana } from "@/lib/sesion";
@@ -36,6 +37,7 @@ const ESTADO_LABEL: Record<EstadoDia, string> = {
   entrenado: "entrenado",
   pendiente: "sesión programada",
   perdido: "no entrenado",
+  saltado: "saltado",
   descanso: "descanso",
   libre: "sin sesión",
 };
@@ -47,7 +49,7 @@ export default function Calendario() {
 
 function CalendarioCliente() {
   const hoy = fechaLocal();
-  const { cargando, rutina } = useRutina();
+  const { cargando, rutina, rutinaId, creadoEn } = useRutina();
   const [hist, setHist] = useState<Historial | null>(null);
   const [mesVisto, setMesVisto] = useState(() => {
     const d = new Date();
@@ -93,7 +95,16 @@ function CalendarioCliente() {
     setElegido(d.getFullYear() === new Date().getFullYear() && d.getMonth() === new Date().getMonth() ? hoy : fechaLocal(d));
   }
 
-  const estadoDe = (fecha: string, diaSemana: number) => estadoDia({ fecha, diaSemana, hoy, entrenadas, rutina, primera });
+  // Días saltados y próximas sesiones ya corridas por los días pendientes.
+  const eventos = useMemo(() => (hist?.eventos ?? []).filter((e) => e.rutinaId === rutinaId), [hist, rutinaId]);
+  const saltadas = useMemo(() => new Set(eventos.filter((e) => !e.hecho).map((e) => e.fecha)), [eventos]);
+  const proximas = useMemo(() => {
+    const plan = rutina && hist && creadoEn ? planConPendientes(rutina, eventos, hoy, inicioPendientes(creadoEn, hoy), 40) : null;
+    return new Map((plan?.proximas ?? []).map((p) => [p.fecha, p.dia]));
+  }, [rutina, hist, creadoEn, eventos, hoy]);
+
+  const estadoDe = (fecha: string, diaSemana: number) =>
+    estadoDia({ fecha, diaSemana, hoy, entrenadas, rutina, primera, saltadas });
 
   return (
     <>
@@ -183,6 +194,7 @@ function CalendarioCliente() {
           sesiones={delMes.filter((s) => s.fecha === elegido)}
           cargandoSesiones={hist !== null && sesiones?.clave !== clave}
           rutina={cargando ? null : rutina}
+          diaPrevisto={proximas.get(elegido)}
           unidad={unidad}
         />
 
@@ -216,6 +228,7 @@ const ESTILO_DIA: Record<EstadoDia, string> = {
   entrenado: "bg-accent text-black font-bold",
   pendiente: "border-[1.5px] border-text/70 text-text font-semibold",
   perdido: "text-faint line-through",
+  saltado: "border border-dashed border-muted text-muted",
   descanso: "text-muted",
   libre: "text-text",
 };
@@ -253,6 +266,9 @@ function Leyenda({ conSemana }: { conSemana: boolean }) {
             <span aria-hidden className="text-faint line-through">00</span> No entrenado
           </li>
           <li className="flex items-center gap-1.5">
+            <span aria-hidden className="size-3 rounded-full border border-dashed border-muted" /> Saltado
+          </li>
+          <li className="flex items-center gap-1.5">
             <span aria-hidden className="text-muted">00</span> Descanso
           </li>
         </>
@@ -268,12 +284,14 @@ function DetalleDia(props: {
   sesiones: SesionDelDia[];
   cargandoSesiones: boolean;
   rutina: Rutina | null;
+  /** Día de la rutina que toca esa fecha si los pendientes corrieron la secuencia. */
+  diaPrevisto?: number;
   unidad: Unidad;
 }) {
-  const { fecha, hoy, estado, sesiones, cargandoSesiones, rutina, unidad } = props;
+  const { fecha, hoy, estado, sesiones, cargandoSesiones, rutina, diaPrevisto, unidad } = props;
   const f = aFecha(fecha);
   const dias = rutina?.dias ?? [];
-  const programado = diaProgramado(rutina, f.getDay());
+  const programado = (estado === "pendiente" && diaPrevisto) || diaProgramado(rutina, f.getDay());
   const bloquesProg = rutina ? bloquesDelDia(rutina.bloques, programado) : [];
 
   return (
@@ -295,6 +313,10 @@ function DetalleDia(props: {
             {contarEjercicios(bloquesProg.length)} · ≈ {duracionTotalMin(bloquesProg)} min
           </p>
           {fecha === hoy && <ButtonLink href={`/sesion?dia=${programado}`}>Empezar sesión</ButtonLink>}
+        </div>
+      ) : estado === "saltado" ? (
+        <div className="rounded-2xl bg-surface-3 p-4">
+          <p className="text-text">Saltaste este día. Tocaba {etiquetaDia(dias, diaProgramado(rutina, f.getDay()))}.</p>
         </div>
       ) : estado === "perdido" ? (
         <div className="rounded-2xl bg-surface-3 p-4">
