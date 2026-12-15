@@ -5,6 +5,7 @@
 import type { Bloque, Rutina } from "./rutina";
 import { bloquesDelDia, duracionTotalMin, normalizarRutina } from "./rutina";
 import { fechaLocal } from "./sesion";
+import { finDeMes, guardarVigenciaLocal, leerVigenciaLocal } from "./vigencia";
 import { createClient, supabaseConfigurado } from "./supabase/client";
 
 const KEY_ID = "griegos.rutina.id";
@@ -13,6 +14,8 @@ export type ResultadoNube = "guardada" | "sin_sesion" | "error";
 
 type Err = { message?: string; code?: string } | null;
 /** La columna `rutina.semana` no existe todavía (migración 0005 sin aplicar). */
+const faltaColumna = (e: Err, col: string) =>
+  !!e && (e.code === "PGRST204" || e.code === "42703") && (e.message ?? "").includes(col);
 const faltaSemana = (e: Err) => !!e && (e.code === "PGRST204" || e.code === "42703") && /semana/.test(e.message ?? "");
 
 function aFila(b: Bloque, orden: number, rutinaId: string, userId: string) {
@@ -92,7 +95,7 @@ type FilaBloque = {
 };
 
 /** creadoEn = fecha local (AAAA-MM-DD) en que se creó la rutina. */
-export type RutinaNube = Rutina & { id: string; creadoEn: string };
+export type RutinaNube = Rutina & { id: string; creadoEn: string; vigenteHasta: string };
 
 /**
  * Última rutina del usuario con sus bloques (el uid de cada bloque es su id en BD,
@@ -106,9 +109,18 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
 
   const ultima = (campos: string) =>
     sb.from("rutina").select(campos).order("creado_en", { ascending: false }).limit(1).maybeSingle();
-  let res = await ultima("id, nombre, dias, semana, creado_en");
+  let res = await ultima("id, nombre, dias, semana, creado_en, vigente_hasta");
+  // Migración 0006 (vigente_hasta) sin aplicar: la vigencia se lleva en el dispositivo.
+  if (faltaColumna(res.error, "vigente_hasta")) res = await ultima("id, nombre, dias, semana, creado_en");
   if (faltaSemana(res.error)) res = await ultima("id, nombre, dias, creado_en");
-  const rutina = res.data as unknown as { id: string; nombre: string; dias: string[] | null; semana?: number[] | null; creado_en: string } | null;
+  const rutina = res.data as unknown as {
+    id: string;
+    nombre: string;
+    dias: string[] | null;
+    semana?: number[] | null;
+    creado_en: string;
+    vigente_hasta?: string | null;
+  } | null;
   if (!rutina) return null;
 
   const { data: filas } = await sb
@@ -135,5 +147,21 @@ export async function cargarRutinaNube(tipoDe: (ejercicioId: string) => Bloque["
     }];
   });
   localStorage.setItem(KEY_ID, rutina.id);
-  return { id: rutina.id, creadoEn: fechaLocal(new Date(rutina.creado_en)), ...normalizarRutina({ nombre: rutina.nombre, dias: rutina.dias ?? [], semana: rutina.semana ?? [], bloques }) };
+  const creadoEn = fechaLocal(new Date(rutina.creado_en));
+  const vigenteHasta = rutina.vigente_hasta ?? leerVigenciaLocal(rutina.id) ?? finDeMes(creadoEn);
+  return { id: rutina.id, creadoEn, vigenteHasta, ...normalizarRutina({ nombre: rutina.nombre, dias: rutina.dias ?? [], semana: rutina.semana ?? [], bloques }) };
+}
+
+/**
+ * Continuar con la misma rutina este mes: rige hasta el último día del mes actual.
+ * Devuelve la nueva fecha. Si la migración 0006 no está aplicada, se guarda en el dispositivo.
+ */
+export async function renovarRutina(rutinaId: string): Promise<{ resultado: ResultadoNube; hasta: string }> {
+  const hasta = finDeMes();
+  if (!supabaseConfigurado) return { resultado: "sin_sesion", hasta };
+  const sb = createClient();
+  const { error } = await sb.from("rutina").update({ vigente_hasta: hasta }).eq("id", rutinaId);
+  if (error && !faltaColumna(error, "vigente_hasta")) return { resultado: "error", hasta };
+  guardarVigenciaLocal(rutinaId, hasta);
+  return { resultado: "guardada", hasta };
 }

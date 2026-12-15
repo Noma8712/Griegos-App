@@ -11,15 +11,15 @@ const CATALOGO = data as Ejercicio[];
 export const POR_ID = new Map(CATALOGO.map((e) => [e.id, e]));
 
 export type EstadoRutina =
-  | { cargando: true; rutina: null; rutinaId: null; creadoEn: null }
-  | { cargando: false; rutina: Rutina | null; rutinaId: string | null; creadoEn: string | null };
+  | { cargando: true; rutina: null; rutinaId: null; creadoEn: null; vigenteHasta: null }
+  | { cargando: false; rutina: Rutina | null; rutinaId: string | null; creadoEn: string | null; vigenteHasta: string | null };
 
 /**
  * Rutina actual: muestra la del dispositivo y la reemplaza por la de la cuenta
  * (que trae los ids de BD necesarios para registrar la sesión).
  */
 export function useRutina(): EstadoRutina {
-  const [estado, setEstado] = useState<EstadoRutina>({ cargando: true, rutina: null, rutinaId: null, creadoEn: null });
+  const [estado, setEstado] = useState<EstadoRutina>({ cargando: true, rutina: null, rutinaId: null, creadoEn: null, vigenteHasta: null });
   useEffect(() => {
     let vivo = true;
     const local = leerRutina();
@@ -29,10 +29,10 @@ export function useRutina(): EstadoRutina {
         if (!vivo) return;
         if (nube) {
           guardarRutina({ nombre: nube.nombre, dias: nube.dias, semana: nube.semana, bloques: nube.bloques });
-          setEstado({ cargando: false, rutina: nube, rutinaId: nube.id, creadoEn: nube.creadoEn });
-        } else setEstado({ cargando: false, rutina: local, rutinaId: null, creadoEn: null });
+          setEstado({ cargando: false, rutina: nube, rutinaId: nube.id, creadoEn: nube.creadoEn, vigenteHasta: nube.vigenteHasta });
+        } else setEstado({ cargando: false, rutina: local, rutinaId: null, creadoEn: null, vigenteHasta: null });
       })
-      .catch(() => vivo && setEstado({ cargando: false, rutina: local, rutinaId: null, creadoEn: null }));
+      .catch(() => vivo && setEstado({ cargando: false, rutina: local, rutinaId: null, creadoEn: null, vigenteHasta: null }));
     return () => {
       vivo = false;
     };
