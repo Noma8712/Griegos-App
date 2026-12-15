@@ -20,6 +20,8 @@ import {
 import { inicioPendientes, planConPendientes } from "@/lib/pendientes";
 import { fechaLocal, racha, sesionesSemana } from "@/lib/sesion";
 import { cargarHistorial, type Historial } from "@/lib/sesion-nube";
+import { mesDeRutina, necesitaRenovar } from "@/lib/vigencia";
+import { PreguntaMes } from "./PreguntaMes";
 import { PreguntaPendiente } from "./PreguntaPendiente";
 import { useEnCliente } from "@/lib/useEnCliente";
 import { POR_ID, useRutina } from "@/lib/useRutina";
@@ -39,6 +41,8 @@ const aFecha = (f: string) => {
   return new Date(a, m - 1, d);
 };
 
+const fmtVigencia = new Intl.DateTimeFormat("es-CO", { day: "numeric", month: "long" });
+
 const fechaLarga = () =>
   new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long" }).format(new Date());
 
@@ -48,8 +52,9 @@ export default function Hoy() {
 }
 
 function HoyCliente() {
-  const { cargando, rutina, rutinaId, creadoEn } = useRutina();
+  const { cargando, rutina, rutinaId, creadoEn, vigenteHasta } = useRutina();
   const [hist, setHist] = useState<Historial | null>(null);
+  const [renovadaHasta, setRenovadaHasta] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -82,6 +87,10 @@ function HoyCliente() {
     else hoy = { tipo: "descanso", siguiente: prox ? { dia: prox.dia, diaSemana: aFecha(prox.fecha).getDay() } : null };
   }
   const pendientes = plan && !hechoHoy ? plan.atrasados : [];
+  // Rutina mensual: al empezar un mes nuevo se pregunta si continuar con ella.
+  const vigente = renovadaHasta ?? vigenteHasta;
+  const mes = creadoEn ? mesDeRutina(creadoEn, hoyF) : 1;
+  const preguntarMes = !!rutinaId && necesitaRenovar(vigente, hoyF);
   const corrido = !!plan && !hechoHoy && plan.asignadoHoy > 0 && plan.siguiente !== plan.asignadoHoy ? plan.asignadoHoy : 0;
   const sugerido = pendientes[0]?.dia ?? (hoy.tipo === "descanso" ? 0 : hoy.dia);
   const hoyBloques = bloquesDelDia(bloques, sugerido);
@@ -105,6 +114,8 @@ function HoyCliente() {
             <p className="text-text">Arma tu primera sesión con la biblioteca de ejercicios.</p>
             <ButtonLink href="/crear">Crear mi rutina</ButtonLink>
           </section>
+        ) : preguntarMes && rutinaId ? (
+          <PreguntaMes rutinaId={rutinaId} nombre={rutina.nombre} mes={mes} onRenovada={setRenovadaHasta} />
         ) : pendientes.length > 0 && rutinaId ? (
           <PreguntaPendiente
             pendientes={pendientes}
@@ -167,7 +178,14 @@ function HoyCliente() {
 
         {rutina && (dias.length > 1 || hoy.tipo === "descanso") && bloques.length > 0 && (
           <section aria-labelledby="mis-dias" className="flex flex-col gap-2">
-            <h2 id="mis-dias" className="text-xs font-semibold tracking-[0.12em] text-text uppercase">Tu rutina · {rutina.nombre}</h2>
+            <div>
+              <h2 id="mis-dias" className="text-xs font-semibold tracking-[0.12em] text-text uppercase">Tu rutina · {rutina.nombre}</h2>
+              {vigente && !preguntarMes && (
+                <p className="text-sm text-text">
+                  Mes {mes} · vigente hasta el {fmtVigencia.format(aFecha(vigente))}
+                </p>
+              )}
+            </div>
             <ul className="flex flex-col gap-2">
               {dias.map((_, i) => {
                 const d = i + 1;
