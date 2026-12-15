@@ -23,9 +23,10 @@ export function semanasDelMes(anio: number, mes: number): Celda[][] {
  * pendiente: día programado de hoy en adelante, aún sin entrenar.
  * perdido: día programado ya pasado sin sesión (solo desde la primera sesión registrada).
  * descanso: con calendario semanal, día sin sesión asignada.
+ * saltado: día programado que el usuario decidió saltar.
  * libre: sin calendario semanal (rotación) y sin sesión ese día.
  */
-export type EstadoDia = "entrenado" | "pendiente" | "perdido" | "descanso" | "libre";
+export type EstadoDia = "entrenado" | "pendiente" | "perdido" | "saltado" | "descanso" | "libre";
 
 /** Día de la rutina programado para un día de la semana (0 = ninguno o sin ejercicios). */
 export function diaProgramado(rutina: Rutina | null, diaSemana: number): number {
@@ -43,9 +44,12 @@ export function estadoDia(args: {
   rutina: Rutina | null;
   /** Primera fecha con sesión registrada; antes de ella no se marcan días perdidos. */
   primera: string | null;
+  /** Días programados que el usuario saltó. */
+  saltadas?: ReadonlySet<string>;
 }): EstadoDia {
-  const { fecha, diaSemana, hoy, entrenadas, rutina, primera } = args;
+  const { fecha, diaSemana, hoy, entrenadas, rutina, primera, saltadas } = args;
   if (entrenadas.has(fecha)) return "entrenado";
+  if (saltadas?.has(fecha)) return "saltado";
   const conSemana = !!rutina && normalizarSemana(rutina.semana, rutina.dias.length).length > 0;
   if (!conSemana) return "libre";
   if (diaProgramado(rutina, diaSemana) === 0) return "descanso";

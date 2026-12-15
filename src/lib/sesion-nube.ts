@@ -1,6 +1,7 @@
 /** Guardar la sesión realizada (sesion_programada + registro) y leer el historial. */
 import type { Bloque } from "./rutina";
 import type { FilaRegistro } from "./calendario";
+import type { Evento, Pendiente } from "./pendientes";
 import { fechaLocal, type EstadoSesion, type Series } from "./sesion";
 import { createClient, supabaseConfigurado } from "./supabase/client";
 
@@ -68,9 +69,11 @@ export type Historial = {
   fechasEntrenadas: string[];
   /** Día de la rutina de la última sesión hecha (para proponer el siguiente). */
   ultimoDia: number | null;
+  /** Sesiones hechas y días saltados, con su rutina (para los días pendientes). */
+  eventos: (Evento & { rutinaId: string | null })[];
 };
 
-/** Nombre del perfil y fechas con sesión completa o parcial (últimos 90 días). */
+/** Nombre del perfil, fechas con sesión completa o parcial y días saltados (últimos 90 días). */
 export async function cargarHistorial(): Promise<Historial | null> {
   if (!supabaseConfigurado) return null;
   const sb = createClient();
@@ -82,16 +85,44 @@ export async function cargarHistorial(): Promise<Historial | null> {
     sb.from("perfil").select("nombre").eq("user_id", auth.user.id).maybeSingle(),
     sb
       .from("sesion_programada")
-      .select("fecha, dia_rutina")
-      .in("estado", ["completa", "parcial"])
+      .select("fecha, dia_rutina, estado, rutina_id")
+      .in("estado", ["completa", "parcial", "no_realizada"])
       .gte("fecha", fechaLocal(desde))
       .order("completada_en", { ascending: false, nullsFirst: false }),
   ]);
+  const filas = (sesiones.data ?? []) as { fecha: string; dia_rutina: number; estado: EstadoSesion; rutina_id: string | null }[];
+  const hechas = filas.filter((s) => s.estado !== "no_realizada");
   return {
     nombre: perfil.data?.nombre ?? null,
-    fechasEntrenadas: (sesiones.data ?? []).map((s) => s.fecha as string),
-    ultimoDia: (sesiones.data?.[0]?.dia_rutina as number | undefined) ?? null,
+    fechasEntrenadas: hechas.map((s) => s.fecha),
+    ultimoDia: hechas[0]?.dia_rutina ?? null,
+    // Del más antiguo al más reciente (la consulta viene al revés).
+    eventos: [...filas].reverse().map((s) => ({ fecha: s.fecha, dia: s.dia_rutina, hecho: s.estado !== "no_realizada", rutinaId: s.rutina_id })),
   };
+}
+
+/**
+ * Guarda días programados que el usuario decidió saltar: una sesión «no realizada»
+ * por día, en la fecha en que tocaba. No cuentan como entrenados ni rompen nada del historial.
+ */
+export async function saltarDias(rutinaId: string, dias: Pendiente[]): Promise<"guardada" | "sin_sesion" | "error"> {
+  if (!supabaseConfigurado) return "sin_sesion";
+  const sb = createClient();
+  const { data: auth } = await sb.auth.getUser();
+  const user = auth.user;
+  if (!user) return "sin_sesion";
+  if (dias.length === 0) return "guardada";
+  const { error } = await sb.from("sesion_programada").insert(
+    dias.map((d) => ({
+      user_id: user.id,
+      rutina_id: rutinaId,
+      dia_rutina: d.dia,
+      fecha: d.fecha,
+      estado: "no_realizada",
+      completada_en: new Date().toISOString(),
+    })),
+  );
+  return error ? "error" : "guardada";
 }
 
 /**
